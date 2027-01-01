@@ -78,7 +78,13 @@
 - 在滚动容器上监听 `scroll`（被动）、`ResizeObserver` 与对视图根的 `MutationObserver`（文本/结构变化，含流式更新）以及图片 `load` 捕获事件。
 - 距离底部 ≤ 96px 视为「跟随中」；跟随时新内容到达会把 `scrollTop` 贴到 `scrollHeight`。
 - 用户主动向上滚动后暂停跟随，并在右下角（视图列内 sticky）显示圆形「回到底部」按钮；点击平滑回到底部并恢复跟随。
-- 左侧刻度轨使用 `position: sticky` 固定在滚动视口顶部，刻度用 `repeating-linear-gradient` 绘制，深色标记按滚动进度移动，高度由滚动容器 `clientHeight` 提供。
+- 左侧刻度轨（`dsx-rail`）：
+  - **布局**：外层 `position: sticky; top: 10px; height: 0`（高度为 0 才能获得整个内容区高度的粘性行程），内层绝对定位填充 `--dsx-rail-h`；宽屏常驻时占 30px 列 + 8px 间距并保持正文列位置不变，默认隐藏时以 18px 热区覆盖在正文左侧留白，窄屏（≤900px）隐藏。
+  - **高度**：`useCodexScroll` 计算 `max(120, min(scrollport.clientHeight - --dsh-composer-height - 20, flowHeight + 24))`，避开宿主贴在底部的输入框座位；宿主更新滚动容器的 `style`（发布 `--dsh-composer-height`）时由 `MutationObserver` 触发重算。刻度轨因此不会在长会话末尾被内容区截断，也不会压住输入框。
+  - **刻度**：底层用两层 `repeating-linear-gradient` 绘制紧凑标尺（12px 短刻度 + 48px 长刻度）；`data-rail-major` 的行（每轮用户提问）映射为轮次主刻度；最后一屏内多个无法滚动到顶部的轮次会映射到同一比例，`dedupeRailMajors()` 保留最新的轮次主刻度。深色进度标记按滚动进度移动，悬停时变淡让位给高亮刻度。
+  - **数据与测量**：行组件写入 `data-rail-kind`、`data-preview-title`、`data-preview-text`，回答行额外写入 `data-preview-md`（经 `railMarkdownExcerpt()` 截断并移除代码块/图片）。`measureRailAnchors()` 用 `getBoundingClientRect()` 把行位置换算为内容坐标和 0–1 比例；`snapRailRatio()` 在主刻度附近磁吸；`pickRailPreview()` / `pickRailCard()` 推导预览行与卡片内容（提问标题、回答摘要、Markdown 摘录）。刻度默认隐藏时按需启用观察器，首次悬停/聚焦/常驻显示后才开始用 `ResizeObserver` + `MutationObserver` 跟踪流式文本与布局变化。
+  - **交互**：悬停/聚焦渐显；点击平滑跳转、按住拖动连续滚动；键盘支持方向键、PageUp/PageDown、Home/End 与 Esc 关闭预览；预览卡片通过 `react-dom` 的 `createPortal` 挂到 `.dsx-view` 内部以继承主题变量，并按实测高度保持在视口内；提供 `role="slider"`、`aria-valuenow` 与 `aria-valuetext`。
+  - **动效**：悬停/拖动刻度高亮与发光带、卡片弹入、步骤/思考/工具展开淡入、回到底部按钮弹入；全部在 `prefers-reduced-motion: reduce` 下停用。
 
 ### 2.6 原版样式调整：纯 CSS 作用域
 
@@ -121,10 +127,11 @@ html[data-dsx-orig-*] [data-conversation-content]:has([data-slot="conversation.v
 - `engines.dsh: ">=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0"`（宿主以 `includePrerelease: true` 校验）。
 - 客户端只使用 0.3 / 0.4 共有的公开面：
   - `window.__ModuleLoader__.load({ id, factory(require) })`
-  - 可 require 的共享模块：`react`、`@deepseek-ai/dsh-client-ui-primitives`（`MarkdownText`、`MarkdownDelegateProvider`）
+  - 可 require 的共享模块：`react`、`react-dom`（`createPortal`，0.3 / 0.4 的 `ui-react` 均提供）、`@deepseek-ai/dsh-client-ui-primitives`（`MarkdownText`、`MarkdownDelegateProvider`）
   - 插槽：`conversation.view`、`conversation.session.header.utilities`、`settings.section`
   - 会话标准钩子：`useSession`、`useConversation`、`useChat`、`useProjection`
   - 可选服务（缺失时静默降级）：`uiConversation.imageUrl`、`sidebarRight.openResource`、`sessions.binding().session.loadOlder()`、`locale`。
+- 刻度轨读取宿主在滚动容器上发布的可继承 CSS 变量 `--dsh-composer-height` 来避开输入框；变量缺失时回退为 0，不影响其它功能。
 - 所有可选调用都包在 `try/catch` 或存在性判断中；组件内对缺失的钩子提供稳定兜底，避免在某个版本组合下白屏。
 - 未使用任何宿主私有 store、DOM 事件委托或对特定版本的 CSS Module 哈希名依赖。
 

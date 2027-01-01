@@ -1,6 +1,6 @@
 {
   "meta": {
     "title": "Codex Output",
-    "description": "Switch between the native DSH process view and a Codex-style prose-first streaming view, with separate options for typography, width, step summaries, reasoning, and streaming speed."
+    "description": "Switch between the native DSH process view and a Codex-style prose-first streaming view, with separate options for typography, width, step summaries, reasoning, and streaming speed; the compact left tick rail supports hover previews, click/drag jumps, and keyboard navigation."
   }
 }

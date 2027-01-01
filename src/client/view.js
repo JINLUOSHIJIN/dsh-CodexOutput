@@ -3,23 +3,32 @@
  * 数据全部来自宿主公开的会话标准钩子：useChat / useConversation / useSession / useProjection。
  */
 import * as React from 'react'
+import { createPortal } from 'react-dom'
 import { MarkdownDelegateProvider, MarkdownText } from '@deepseek-ai/dsh-client-ui-primitives'
 import { Icon, activityIconName } from './icons.js'
 import {
   answerText,
   buildGroupLabel,
+  clampRatio,
   classifyTool,
   contentText,
+  dedupeRailMajors,
   extractToolDetail,
   formatClock,
   formatDuration,
   formatQuestionReply,
+  formatRailPercent,
   formatTurnDuration,
   imageAttachments,
   looksLikeFilePath,
   markdownToPlain,
   normalizeLang,
+  pickRailCard,
+  pickRailPreview,
+  railMarkdownExcerpt,
   reasoningTexts,
+  sameRailAnchors,
+  snapRailRatio,
   toolDurationMs,
   toolLabel,
   toolOutputText,
@@ -73,6 +82,24 @@ function truncate(text, max) {
 function firstLine(text, max = 96) {
   const line = String(text || '').split(/\r?\n/).map(part => part.trim()).find(part => part !== '') || ''
   return truncate(line, max)
+}
+
+/** 把文本压成一行短预览（供刻度轨悬停提示使用）。 */
+function previewSnippet(input, max = 92) {
+  let text = typeof input === 'string' ? input : ''
+  text = text
+    .replace(/```[\s\S]*?```/g, ' ')
+    .replace(/`([^`\n]*)`/g, '$1')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/^\s{0,3}#{1,6}\s+/gm, '')
+    .replace(/^\s{0,3}>\s?/gm, '')
+    .replace(/(\*\*|__)(.*?)\1/g, '$2')
+    .replace(/^\s*[-*+]\s+/gm, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (text.length > max) text = `${text.slice(0, max - 1)}…`
+  return text
 }
 
 function makeMarkdownLabels(lang) {
@@ -328,7 +355,15 @@ const GroupRow = memo(function GroupRow({
   const members = Array.isArray(group.members) ? group.members : EMPTY_ARRAY
   return h(
     'div',
-    { className: 'dsx-row dsx-step', 'data-open': open ? 'true' : 'false', 'data-live': live ? 'true' : 'false', 'data-group-key': groupKey },
+    {
+      className: 'dsx-row dsx-step',
+      'data-open': open ? 'true' : 'false',
+      'data-live': live ? 'true' : 'false',
+      'data-group-key': groupKey,
+      'data-rail-kind': 'step',
+      'data-preview-title': t('rail.step'),
+      'data-preview-text': previewSnippet(info.detail ? `${info.label} · ${info.detail}` : info.label),
+    },
     h(
       'button',
       {
@@ -514,7 +549,13 @@ const UserRow = memo(function UserRow({ node, t, loadImage, steering, pending })
   if (text === '' && images.length === 0 && files.length === 0) return null
   return h(
     'div',
-    { className: 'dsx-row dsx-row-user' },
+    {
+      className: 'dsx-row dsx-row-user',
+      'data-rail-kind': 'user',
+      'data-rail-major': steering || pending ? undefined : 'true',
+      'data-preview-title': steering ? t('view.steering') : t('rail.user'),
+      'data-preview-text': previewSnippet(text || t('rail.user')),
+    },
     steering ? h('div', { className: 'dsx-user-meta' }, h('span', { className: 'dsx-steer-dot' }), t('view.steering')) : null,
     h(
       'div',
@@ -551,10 +592,15 @@ const AssistantRow = memo(function AssistantRow({ node, groupPart, lang, t, pref
   }
   const images = imageAttachments(blocks)
   if (texts.length === 0 && images.length === 0) return null
+  const markdown = texts.length > 0 ? railMarkdownExcerpt(texts.join('\n\n')) : ''
   return h(
     'div',
     {
       className: 'dsx-row dsx-answer',
+      'data-rail-kind': 'answer',
+      'data-preview-title': t('rail.answer'),
+      'data-preview-text': previewSnippet(texts.join(' ') || t('rail.answer')),
+      'data-preview-md': markdown || undefined,
       'data-streaming': streaming && texts.length > 0 ? 'true' : undefined,
       'data-interrupted': interrupted ? 'true' : undefined,
       'data-interrupted-label': interrupted ? t('view.interrupted') : undefined,
@@ -594,7 +640,12 @@ const TurnProcessRow = memo(function TurnProcessRow({ node, lang, t, collapsed, 
   const title = toolCalls > 0 ? `${label}${t('view.turnSuffix', { n: toolCalls })}` : label
   return h(
     'div',
-    { className: 'dsx-row dsx-turn-meta-row' },
+    {
+      className: 'dsx-row dsx-turn-meta-row',
+      'data-rail-kind': 'meta',
+      'data-preview-title': t('rail.turn'),
+      'data-preview-text': previewSnippet(title),
+    },
     h(
       'button',
       {
@@ -651,7 +702,13 @@ const ErrorCard = memo(function ErrorCard({ node, t }) {
   if (body === '' && code === 'INTERRUPTED') body = t('view.errorInterruptedDetail')
   return h(
     'div',
-    { className: 'dsx-row dsx-error', role: 'alert' },
+    {
+      className: 'dsx-row dsx-error',
+      role: 'alert',
+      'data-rail-kind': 'note',
+      'data-preview-title': t('rail.note'),
+      'data-preview-text': previewSnippet(body ? `${title} · ${body}` : title),
+    },
     h('div', { className: 'dsx-error-title' }, h(Icon, { name: 'warning', size: 15 }), h('span', null, title)),
     body ? h('div', { className: 'dsx-error-body' }, body) : null,
   )
@@ -660,9 +717,15 @@ const ErrorCard = memo(function ErrorCard({ node, t }) {
 const QuestionReplyRow = memo(function QuestionReplyRow({ node, lang, t }) {
   const items = formatQuestionReply(node.data, lang)
   if (items.length === 0) return null
+  const summary = items.map(item => (item.question ? `${item.question} ${item.answer}` : item.answer)).join(' · ')
   return h(
     'div',
-    { className: 'dsx-row dsx-row-user' },
+    {
+      className: 'dsx-row dsx-row-user',
+      'data-rail-kind': 'user',
+      'data-preview-title': t('view.questionReply'),
+      'data-preview-text': previewSnippet(summary),
+    },
     h(
       'div',
       { className: 'dsx-question-reply' },
@@ -753,7 +816,7 @@ const NodeRow = memo(function NodeRow({
 // ---------------------------------------------------------------------------
 
 function useCodexScroll(viewRef, sessionId) {
-  const [state, setState] = useState({ following: true, progress: 0, scrollportH: 0, railH: 0 })
+  const [state, setState] = useState({ following: true, progress: 0, scrollportH: 0, railH: 0, maxScroll: 0 })
   const followRef = useRef(true)
   const scrollportRef = useRef(null)
 
@@ -774,12 +837,19 @@ function useCodexScroll(viewRef, sessionId) {
       followRef.current = following
       const progress = Math.round(Math.min(1, Math.max(0, scrollport.scrollTop / max)) * 400) / 400
       const hgt = scrollport.clientHeight
-      // 刻度轨高度不超过内容流高度，避免内容很短时刻度轨把视图撑高导致“贴底”把正文顶出视口
+      // 刻度轨高度不超过内容流高度，避免内容很短时刻度轨把视图撑高导致“贴底”把正文顶出视口；
+      // 同时避开宿主贴在底部的输入框座位（--dsh-composer-height），避免底部刻度和最后一个轮次主刻度被输入框遮挡。
+      // 上下各留 10px 内边距，配合 CSS 的 sticky top: 10px 让刻度轨在整个滚动过程中保持稳定。
       const flowEl = root.querySelector('.dsx-flow')
       const contentH = flowEl ? flowEl.offsetHeight + 24 : 0
-      const railH = Math.max(120, Math.min(hgt, contentH))
-      setState(prev => (prev.following === following && prev.progress === progress && prev.scrollportH === hgt && prev.railH === railH
-        ? prev : { following, progress, scrollportH: hgt, railH }))
+      const style = typeof getComputedStyle === 'function' ? getComputedStyle(scrollport) : null
+      const composerH = style ? Math.max(0, parseFloat(style.getPropertyValue('--dsh-composer-height')) || 0) : 0
+      const availableH = Math.max(120, hgt - composerH - 20)
+      const railH = Math.max(120, Math.min(availableH, contentH))
+      const maxScroll = Math.max(0, Math.round(scrollport.scrollHeight - scrollport.clientHeight))
+      setState(prev => (prev.following === following && prev.progress === progress && prev.scrollportH === hgt
+        && prev.railH === railH && prev.maxScroll === maxScroll
+        ? prev : { following, progress, scrollportH: hgt, railH, maxScroll }))
     }
     const schedule = () => {
       if (raf || disposed) return
@@ -797,7 +867,11 @@ function useCodexScroll(viewRef, sessionId) {
       if (flowEl) ro.observe(flowEl)
     }
     const mo = typeof MutationObserver !== 'undefined' ? new MutationObserver(() => { stick(); schedule() }) : null
-    if (mo) mo.observe(root, { childList: true, subtree: true, characterData: true })
+    if (mo) {
+      mo.observe(root, { childList: true, subtree: true, characterData: true })
+      // 宿主在滚动容器 style 上发布 --dsh-composer-height：输入框长高/收起时重新计算刻度轨可用高度
+      mo.observe(scrollport, { attributes: true, attributeFilter: ['style'] })
+    }
     const onLoad = () => { stick(); schedule() }
     root.addEventListener('load', onLoad, true)
 
@@ -814,6 +888,27 @@ function useCodexScroll(viewRef, sessionId) {
     }
   }, [viewRef, sessionId])
 
+  /** 滚动到内容坐标 top；smooth=true 时平滑滚动。 */
+  const scrollToTop = useCallback((top, smooth) => {
+    const sp = scrollportRef.current
+    if (!sp) return
+    const max = Math.max(0, sp.scrollHeight - sp.clientHeight)
+    const target = Math.min(max, Math.max(0, Math.round(typeof top === 'number' && Number.isFinite(top) ? top : 0)))
+    try {
+      sp.scrollTo({ top: target, behavior: smooth ? 'smooth' : 'auto' })
+    } catch {
+      sp.scrollTop = target
+    }
+  }, [])
+
+  /** 按 0..1 的比例滚动。 */
+  const scrollToRatio = useCallback((ratio, smooth) => {
+    const sp = scrollportRef.current
+    if (!sp) return
+    const max = Math.max(0, sp.scrollHeight - sp.clientHeight)
+    scrollToTop(clampRatio(ratio) * max, smooth)
+  }, [scrollToTop])
+
   const scrollToBottom = useCallback((smooth) => {
     const sp = scrollportRef.current
     if (!sp) return
@@ -826,7 +921,16 @@ function useCodexScroll(viewRef, sessionId) {
     setState(prev => (prev.following ? prev : { ...prev, following: true }))
   }, [])
 
-  return { following: state.following, progress: state.progress, scrollportH: state.scrollportH, railH: state.railH, scrollToBottom }
+  return {
+    following: state.following,
+    progress: state.progress,
+    scrollportH: state.scrollportH,
+    railH: state.railH,
+    maxScroll: state.maxScroll,
+    scrollToTop,
+    scrollToRatio,
+    scrollToBottom,
+  }
 }
 
 // ---------------------------------------------------------------------------
@@ -849,7 +953,14 @@ const RunningStatus = memo(function RunningStatus({ startTime, lang, t }) {
   const elapsed = typeof startTime === 'number' ? formatDuration(Math.max(0, now - startTime), lang) : ''
   return h(
     'div',
-    { className: 'dsx-row dsx-running', role: 'status', 'aria-live': 'polite' },
+    {
+      className: 'dsx-row dsx-running',
+      role: 'status',
+      'aria-live': 'polite',
+      'data-rail-kind': 'running',
+      'data-preview-title': t('rail.running'),
+      'data-preview-text': `${t('view.running')}…${elapsed ? ` ${t('view.elapsed', { time: elapsed })}` : ''}`,
+    },
     h('span', { className: 'dsx-spinner' }),
     h('span', { className: 'dsx-running-label' }, `${t('view.running')}…`),
     elapsed ? h('span', { className: 'dsx-running-time' }, t('view.elapsed', { time: elapsed })) : null,
@@ -860,7 +971,12 @@ const PendingBubble = memo(function PendingBubble({ text, images, t, steering })
   if (!text && (!images || images.length === 0)) return null
   return h(
     'div',
-    { className: 'dsx-row dsx-row-user' },
+    {
+      className: 'dsx-row dsx-row-user',
+      'data-rail-kind': 'user',
+      'data-preview-title': steering ? t('view.steering') : t('rail.user'),
+      'data-preview-text': previewSnippet(text || t('rail.user')),
+    },
     steering ? h('div', { className: 'dsx-user-meta' }, h('span', { className: 'dsx-steer-dot' }), t('view.steering')) : null,
     h(
       'div',
@@ -872,6 +988,397 @@ const PendingBubble = memo(function PendingBubble({ text, images, t, steering })
     ),
   )
 })
+
+// ---------------------------------------------------------------------------
+// 左侧刻度轨：悬停预览 + 磁吸主刻度 + 点击/拖动跳转 + 键盘滚动
+// ---------------------------------------------------------------------------
+
+function railAnchorTitle(row, label) {
+  if (!row) return label('rail.jump')
+  const base = row.title || label('rail.jump')
+  return row.turn > 0 ? `${label('rail.turnN', { n: row.turn })} · ${base}` : base
+}
+
+const RAIL_PREVIEW_DELEGATE = Object.freeze({
+  openFile() {},
+  openExternalLink() {},
+})
+const RAIL_TIP_WIDTH = 340
+
+function measureRailAnchors(root, scrollport) {
+  const flow = root.querySelector('.dsx-flow')
+  if (!flow) return EMPTY_ARRAY
+  const spRect = scrollport.getBoundingClientRect()
+  const max = Math.max(1, scrollport.scrollHeight - scrollport.clientHeight)
+  const st = scrollport.scrollTop
+  const list = []
+  let turn = 0
+  let index = 0
+  for (const el of flow.children) {
+    const kind = typeof el.getAttribute === 'function' ? el.getAttribute('data-rail-kind') : null
+    if (!kind) continue
+    const major = el.getAttribute('data-rail-major') === 'true'
+    const isPrompt = kind === 'user' && major
+    if (isPrompt) turn += 1
+    const rect = el.getBoundingClientRect()
+    const top = Math.max(0, Math.round(rect.top - spRect.top + st))
+    const targetTop = Math.max(0, Math.min(max, top - 14))
+    list.push({
+      key: `${index}:${kind}`,
+      kind,
+      major,
+      isPrompt,
+      turn,
+      top,
+      ratio: Math.round(clampRatio(targetTop / max) * 1000) / 1000,
+      title: el.getAttribute('data-preview-title') || '',
+      text: el.getAttribute('data-preview-text') || '',
+      md: el.getAttribute('data-preview-md') || '',
+    })
+    index += 1
+  }
+  return dedupeRailMajors(list)
+}
+
+const Rail = memo(function Rail({ viewRef, sessionId, showRail, progress, railH, maxScroll, t, labels, scrollToTop, scrollToRatio }) {
+  const railRef = useRef(null)
+  const tipRef = useRef(null)
+  const anchorsRef = useRef(EMPTY_ARRAY)
+  const [anchors, setAnchors] = useState(EMPTY_ARRAY)
+  const [hover, setHover] = useState(null)
+  const [dragging, setDragging] = useState(false)
+  const [tipH, setTipH] = useState(0)
+  const dragRef = useRef(null)
+  const keyRatioRef = useRef(null)
+  const engagedRef = useRef(showRail === true)
+  const [engaged, setEngaged] = useState(showRail === true)
+  const maxScrollRef = useRef(maxScroll)
+  maxScrollRef.current = maxScroll
+  const progressRef = useRef(progress)
+  progressRef.current = progress
+
+  useEffect(() => {
+    if (showRail === true && !engagedRef.current) {
+      engagedRef.current = true
+      setEngaged(true)
+    }
+  }, [showRail])
+
+  /** 立即重新测量主/次刻度位置（内容变化或首次悬停时调用）。 */
+  const refreshAnchors = useCallback(() => {
+    const root = viewRef.current
+    const scrollport = root && typeof root.closest === 'function' ? root.closest('[data-conversation-scroll]') : null
+    if (!root || !scrollport) return
+    const list = measureRailAnchors(root, scrollport)
+    if (!sameRailAnchors(anchorsRef.current, list)) {
+      anchorsRef.current = list
+      setAnchors(list)
+    }
+  }, [viewRef])
+
+  // 刻度默认隐藏时按需启用观察器：首次悬停/聚焦/常驻显示后才开始跟踪内容变化
+  useEffect(() => {
+    if (!engaged) return undefined
+    const root = viewRef.current
+    const scrollport = root && typeof root.closest === 'function' ? root.closest('[data-conversation-scroll]') : null
+    if (!root || !scrollport) return undefined
+    let disposed = false
+    let timer = 0
+    const schedule = () => {
+      if (timer || disposed) return
+      timer = window.setTimeout(() => { timer = 0; if (!disposed) refreshAnchors() }, 60)
+    }
+    refreshAnchors()
+    const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(schedule) : null
+    const flow = root.querySelector('.dsx-flow')
+    if (ro && flow) ro.observe(flow)
+    const mo = typeof MutationObserver !== 'undefined' ? new MutationObserver(schedule) : null
+    if (mo) {
+      mo.observe(root, {
+        childList: true, subtree: true, characterData: true,
+        attributes: true, attributeFilter: ['data-preview-text', 'data-preview-title', 'data-preview-md', 'data-rail-kind', 'data-rail-major'],
+      })
+    }
+    return () => {
+      disposed = true
+      if (timer) window.clearTimeout(timer)
+      if (ro) ro.disconnect()
+      if (mo) mo.disconnect()
+    }
+  }, [engaged, viewRef, sessionId, railH, refreshAnchors])
+
+  /** 根据指针纵坐标计算悬停比例、吸附结果与跳转目标（预览卡片内容在渲染时根据 anchors 实时推导）。 */
+  const hoverAt = useCallback((clientY) => {
+    const rail = railRef.current
+    if (!rail) return null
+    const rect = rail.getBoundingClientRect()
+    if (rect.height <= 0) return null
+    const y = Math.min(rect.height, Math.max(0, clientY - rect.top))
+    const raw = y / rect.height
+    const snapped = snapRailRatio(anchorsRef.current, raw, 0.022)
+    const ratio = snapped.ratio
+    const max = Math.max(0, maxScrollRef.current || 0)
+    const targetTop = snapped.anchor
+      ? Math.max(0, Math.min(max, snapped.anchor.top - 14))
+      : Math.round(ratio * max)
+    return {
+      ratio,
+      y: Math.round(ratio * rect.height),
+      targetTop,
+      anchorKey: snapped.anchor ? snapped.anchor.key : null,
+      snapped: snapped.anchor !== null,
+      clientY: Math.round(clientY),
+      railRight: rect.right,
+    }
+  }, [])
+
+  const applyHover = useCallback((next) => {
+    setHover(prev => {
+      if (next === null) return prev === null ? prev : null
+      if (prev && prev.ratio === next.ratio && prev.targetTop === next.targetTop && prev.y === next.y
+        && prev.clientY === next.clientY && prev.anchorKey === next.anchorKey && prev.railRight === next.railRight) return prev
+      return next
+    })
+  }, [])
+
+  const showRatio = useCallback((ratio, clientY) => {
+    const rail = railRef.current
+    if (!rail) return
+    const rect = rail.getBoundingClientRect()
+    if (rect.height <= 0) return
+    const next = hoverAt(clientY ?? (rect.top + clampRatio(ratio) * rect.height))
+    if (next) applyHover(next)
+  }, [hoverAt, applyHover])
+
+  const onPointerDown = useCallback((event) => {
+    if (event.pointerType === 'mouse' && event.button !== 0) return
+    dragRef.current = { startY: event.clientY, moved: false, pointerId: event.pointerId }
+    try { event.currentTarget.setPointerCapture(event.pointerId) } catch { /* 某些环境不支持指针捕获 */ }
+    event.preventDefault()
+    setDragging(true)
+    const next = hoverAt(event.clientY)
+    if (next) applyHover(next)
+  }, [hoverAt, applyHover])
+
+  const onPointerMove = useCallback((event) => {
+    const next = hoverAt(event.clientY)
+    if (!next) return
+    const drag = dragRef.current
+    if (drag) {
+      if (!drag.moved && Math.abs(event.clientY - drag.startY) > 4) drag.moved = true
+      if (drag.moved) scrollToTop(next.targetTop, false)
+    }
+    applyHover(next)
+  }, [hoverAt, applyHover, scrollToTop])
+
+  const onPointerUp = useCallback((event) => {
+    const drag = dragRef.current
+    dragRef.current = null
+    setDragging(false)
+    try { event.currentTarget.releasePointerCapture(event.pointerId) } catch { /* 忽略 */ }
+    if (!drag) return
+    const next = hoverAt(event.clientY)
+    if (next) {
+      applyHover(next)
+      if (!drag.moved) scrollToTop(next.targetTop, true)
+    }
+  }, [hoverAt, applyHover, scrollToTop])
+
+  const onPointerCancel = useCallback(() => {
+    dragRef.current = null
+    setDragging(false)
+  }, [])
+
+  const onPointerLeave = useCallback(() => {
+    if (dragRef.current) return
+    applyHover(null)
+  }, [applyHover])
+
+  const jumpToRatio = useCallback((ratio, smooth) => {
+    const r = clampRatio(ratio)
+    scrollToRatio(r, smooth)
+    showRatio(r)
+  }, [scrollToRatio, showRatio])
+
+  const onPointerEnter = useCallback((event) => {
+    if (!engagedRef.current) {
+      engagedRef.current = true
+      setEngaged(true)
+      refreshAnchors()
+    }
+    const next = hoverAt(event.clientY)
+    if (next) applyHover(next)
+  }, [refreshAnchors, hoverAt, applyHover])
+
+  const onFocus = useCallback((event) => {
+    keyRatioRef.current = progressRef.current
+    // 鼠标按下也会触发 focus：此时由指针事件决定预览位置，不能被当前进度覆盖
+    if (dragRef.current) return
+    if (!engagedRef.current) {
+      engagedRef.current = true
+      setEngaged(true)
+      refreshAnchors()
+    }
+    showRatio(progressRef.current)
+  }, [refreshAnchors, showRatio])
+
+  const onBlur = useCallback(() => {
+    keyRatioRef.current = null
+    if (!dragRef.current) applyHover(null)
+  }, [applyHover])
+
+  const onKeyDown = useCallback((event) => {
+    const key = event.key
+    if (key === 'Escape') {
+      keyRatioRef.current = progressRef.current
+      applyHover(null)
+      return
+    }
+    const base = keyRatioRef.current ?? progressRef.current
+    let next = null
+    if (key === 'ArrowUp' || key === 'ArrowLeft') next = base - 0.05
+    else if (key === 'ArrowDown' || key === 'ArrowRight') next = base + 0.05
+    else if (key === 'PageUp') next = base - 0.2
+    else if (key === 'PageDown') next = base + 0.2
+    else if (key === 'Home') next = 0
+    else if (key === 'End') next = 1
+    if (next === null) return
+    event.preventDefault()
+    const clamped = clampRatio(next)
+    keyRatioRef.current = clamped
+    jumpToRatio(clamped, true)
+  }, [jumpToRatio, applyHover])
+
+  const majors = useMemo(() => anchors.filter(anchor => anchor.major), [anchors])
+  const valuePct = formatRailPercent(progress)
+  const currentAnchor = pickRailPreview(anchors, clampRatio(progress) * Math.max(0, maxScroll) + 28)
+  const valueText = currentAnchor ? `${valuePct} · ${railAnchorTitle(currentAnchor, t)}` : valuePct
+
+  // 预览卡片内容根据当前 anchors 实时推导：流式输出时即使指针不动，卡片里的文本也会跟着更新。
+  const hoverRow = hover
+    ? ((hover.anchorKey && anchors.find(anchor => anchor.key === hover.anchorKey))
+      || pickRailPreview(anchors, hover.ratio * Math.max(0, maxScroll) + 28))
+    : null
+  const card = hover ? pickRailCard(anchors, hoverRow) : null
+  const cardTitle = card ? (card.prompt || t('rail.jump')) : t('rail.jump')
+  const cardLead = card ? (card.lead || '') : ''
+  const cardMarkdown = card ? (card.markdown || '') : ''
+  const cardPct = hover ? formatRailPercent(hover.ratio) : ''
+  const showLead = cardLead !== '' && cardLead !== cardTitle
+
+  useLayoutEffect(() => {
+    if (!hover) return
+    const el = tipRef.current
+    const measured = el ? Math.ceil(el.getBoundingClientRect().height) : 0
+    if (measured > 0 && measured !== tipH) setTipH(measured)
+  })
+
+  // 挂到 .dsx-view 内部，继承同一套主题变量（--dsx-*），避免宿主令牌只作用在应用容器内时丢失主题
+  const portalHost = viewRef.current || (typeof document !== 'undefined' ? document.body : null)
+  const tip = hover && portalHost ? createPortal(
+    h(
+      'div',
+      {
+        ref: tipRef,
+        className: 'dsx-rail-tip',
+        role: 'tooltip',
+        style: { left: `${tipLeftOf(hover)}px`, top: `${tipTopOf(hover, tipH)}px` },
+      },
+      h(
+        'div',
+        { className: 'dsx-rail-tip-head' },
+        h('span', { className: 'dsx-rail-tip-title' }, cardTitle),
+        h(
+          'span',
+          { className: 'dsx-rail-tip-tools' },
+          h('span', { className: 'dsx-rail-tip-pct' }, cardPct),
+          h('span', { className: 'dsx-rail-tip-mark' }, h(Icon, { name: 'bookmark', size: 14 })),
+        ),
+      ),
+      cardMarkdown
+        ? h(
+          React.Fragment,
+          null,
+          showLead ? h('div', { className: 'dsx-rail-tip-lead' }, cardLead) : null,
+          h(
+            'div',
+            { className: 'dsx-rail-tip-doc' },
+            h(
+              'div',
+              { className: 'dsx-rail-tip-doc-inner dsx-md' },
+              h(
+                MarkdownDelegateProvider,
+                { delegate: RAIL_PREVIEW_DELEGATE },
+                h(MarkdownText, { text: cardMarkdown, labels }),
+              ),
+            ),
+          ),
+        )
+        : (showLead ? h('div', { className: 'dsx-rail-tip-text' }, cardLead) : null),
+    ),
+    portalHost,
+  ) : null
+
+  return h(
+    React.Fragment,
+    null,
+    h(
+      'div',
+      {
+        className: 'dsx-rail',
+        'data-hover': hover ? 'true' : undefined,
+        'data-dragging': dragging ? 'true' : undefined,
+      },
+      h(
+        'div',
+        {
+          className: 'dsx-rail-inner',
+          ref: railRef,
+          role: 'slider',
+          tabIndex: 0,
+          'aria-label': t('rail.aria'),
+          'aria-orientation': 'vertical',
+          'aria-valuemin': 0,
+          'aria-valuemax': 100,
+          'aria-valuenow': Math.round(clampRatio(progress) * 100),
+          'aria-valuetext': valueText,
+          onPointerEnter,
+          onPointerDown,
+          onPointerMove,
+          onPointerUp,
+          onPointerCancel,
+          onLostPointerCapture: onPointerCancel,
+          onPointerLeave,
+          onFocus,
+          onBlur,
+          onKeyDown,
+        },
+        hover ? h('div', { className: 'dsx-rail-glow', style: { top: `${hover.y}px` } }) : null,
+        majors.map(anchor => h('div', {
+          key: `major:${anchor.key}`,
+          className: 'dsx-rail-major',
+          'data-active': hover && hover.anchorKey === anchor.key ? 'true' : undefined,
+          style: { top: `${(clampRatio(anchor.ratio) * 100).toFixed(2)}%` },
+        })),
+        hover ? h('div', { className: 'dsx-rail-hover-tick', style: { top: `${hover.y}px` } }) : null,
+        h('div', { className: 'dsx-rail-marker' }),
+      ),
+    ),
+    tip,
+  )
+})
+
+function tipLeftOf(hover) {
+  const width = typeof window !== 'undefined' ? window.innerWidth : 1280
+  return Math.max(8, Math.min(Math.max(8, width - RAIL_TIP_WIDTH - 12), (hover.railRight || 0) + 12))
+}
+
+function tipTopOf(hover, tipHeight) {
+  const height = typeof window !== 'undefined' ? window.innerHeight : 800
+  const cardH = tipHeight > 0 ? tipHeight : 128
+  const centered = (hover.clientY || 0) - cardH / 2
+  return Math.round(Math.max(8, Math.min(Math.max(8, height - cardH - 10), centered)))
+}
 
 // ---------------------------------------------------------------------------
 // Codex 视图根组件
@@ -1052,13 +1559,18 @@ export function createCodexView() {
       h(
         'div',
         { className: 'dsx-frame' },
-        h('div', {
-          className: 'dsx-rail',
-          'aria-hidden': codexPrefs.showRail ? 'true' : undefined,
-          'data-hint': t('view.railHint'),
-          title: t('view.railHint'),
-          tabIndex: codexPrefs.showRail ? -1 : 0,
-        }, h('div', { className: 'dsx-rail-inner' }, h('div', { className: 'dsx-rail-marker' }))),
+        h(Rail, {
+          viewRef,
+          sessionId,
+          showRail: codexPrefs.showRail,
+          progress: scroll.progress,
+          railH: scroll.railH,
+          maxScroll: scroll.maxScroll,
+          t,
+          labels,
+          scrollToTop: scroll.scrollToTop,
+          scrollToRatio: scroll.scrollToRatio,
+        }),
         h(
           'div',
           { className: 'dsx-column' },

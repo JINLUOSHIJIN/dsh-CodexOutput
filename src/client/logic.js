@@ -578,3 +578,151 @@ export function fileExtLabel(value) {
   const match = /\.([A-Za-z0-9]{1,8})$/.exec(typeof value === 'string' ? value : '')
   return match ? match[1].toLowerCase() : ''
 }
+
+// ---------------------------------------------------------------------------
+// 刻度轨交互辅助（纯逻辑，可在 Node 中测试）
+// ---------------------------------------------------------------------------
+
+/** 将悬停比例夹取到 [0, 1]。 */
+export function clampRatio(ratio) {
+  const value = typeof ratio === 'number' && Number.isFinite(ratio) ? ratio : 0
+  return Math.min(1, Math.max(0, value))
+}
+
+/**
+ * 磁吸：当指针比例靠近某个主刻度（如用户消息 / 新的一轮）时对齐到它。
+ * @param {{ratio: number, major?: boolean}[]} anchors
+ * @param {number} ratio
+ * @param {number} [threshold=0.022]
+ * @returns {{ratio: number, anchor: object | null}}
+ */
+export function snapRailRatio(anchors, ratio, threshold = 0.022) {
+  const raw = clampRatio(ratio)
+  if (!Array.isArray(anchors) || anchors.length === 0) return { ratio: raw, anchor: null }
+  let best = null
+  let bestDist = Infinity
+  for (const anchor of anchors) {
+    if (!anchor || anchor.major !== true || typeof anchor.ratio !== 'number' || !Number.isFinite(anchor.ratio)) continue
+    const dist = Math.abs(clampRatio(anchor.ratio) - raw)
+    if (dist < bestDist) {
+      bestDist = dist
+      best = anchor
+    }
+  }
+  if (best !== null && bestDist <= threshold) return { ratio: clampRatio(best.ratio), anchor: best }
+  return { ratio: raw, anchor: null }
+}
+
+/**
+ * 在刻度轨悬停位置挑选要预览的行：取目标内容纵坐标之前（含）最近的一行；
+ * 若目标在所有行之前，则取最靠前的一行。
+ * @param {{top: number}[]} rows
+ * @param {number} targetY 内容坐标系中的纵坐标
+ */
+export function pickRailPreview(rows, targetY) {
+  if (!Array.isArray(rows) || rows.length === 0) return null
+  const y = typeof targetY === 'number' && Number.isFinite(targetY) ? targetY : 0
+  let chosen = null
+  let first = null
+  for (const row of rows) {
+    if (!row || typeof row.top !== 'number' || !Number.isFinite(row.top)) continue
+    if (first === null || row.top < first.top) first = row
+    if (row.top <= y && (chosen === null || row.top >= chosen.top)) chosen = row
+  }
+  return chosen ?? first
+}
+
+/** 刻度轨提示中的百分比文本。 */
+export function formatRailPercent(ratio) {
+  return `${Math.round(clampRatio(ratio) * 100)}%`
+}
+
+/**
+ * 提取适合放进刻度轨预览卡片的 Markdown 摘录：
+ * 去掉代码块、图片等大块内容，限制长度（尽量在换行处截断），保留标题、列表、强调等轻量结构。
+ */
+export function railMarkdownExcerpt(markdown, max = 1200) {
+  let text = typeof markdown === 'string' ? markdown : ''
+  if (!text) return ''
+  const limit = typeof max === 'number' && Number.isFinite(max) && max > 80 ? Math.floor(max) : 1200
+  if (text.length > limit * 2) text = text.slice(0, limit * 2)
+  text = text
+    .replace(/\r\n?/g, '\n')
+    .replace(/```[\s\S]*?(?:```|$)/g, '\n')
+    .replace(/~~~[\s\S]*?(?:~~~|$)/g, '\n')
+    .replace(/!\[[^\]]*\]\([^)]*\)/g, ' ')
+    .replace(/[ \t]+\n/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+    .trim()
+  if (text.length > limit) {
+    const cut = text.slice(0, limit)
+    const breakAt = cut.lastIndexOf('\n')
+    const clipped = breakAt > limit * 0.55 ? cut.slice(0, breakAt) : cut
+    text = `${clipped.trimEnd()}…`
+  }
+  return text
+}
+
+/**
+ * 多个轮次挤在最后一屏时，它们的可滚动目标都会落在 maxScroll（刻度比例 1），
+ * 会让主刻度重叠。保留每个比例上最后一个（最新的）轮次作为主刻度，避免刻度堆叠、悬停时命中旧轮次。
+ * @template {{major?: boolean, ratio: number}} T
+ * @param {T[]} anchors
+ * @returns {T[]}
+ */
+export function dedupeRailMajors(anchors) {
+  if (!Array.isArray(anchors)) return anchors
+  const seen = new Set()
+  for (let i = anchors.length - 1; i >= 0; i -= 1) {
+    const anchor = anchors[i]
+    if (!anchor || anchor.major !== true) continue
+    if (seen.has(anchor.ratio)) anchor.major = false
+    else seen.add(anchor.ratio)
+  }
+  return anchors
+}
+
+/**
+ * 根据悬停到的行推导 Codex 风格预览卡片的内容：
+ * 标题取该轮用户提问，副标题与正文取该轮回答（优先当前行及其后的回答，否则取本轮最后一个回答）。
+ * @returns {{turn: number, prompt: string, lead: string, markdown: string, row: object, answer: object | null} | null}
+ */
+export function pickRailCard(anchors, row) {
+  if (!row || typeof row !== 'object') return null
+  const list = Array.isArray(anchors) ? anchors : []
+  const turn = typeof row.turn === 'number' && row.turn > 0 ? row.turn : 0
+  if (turn === 0) {
+    return { turn: 0, prompt: row.title || '', lead: row.text || '', markdown: row.md || '', row, answer: null }
+  }
+  const inTurn = list.filter(item => item && item.turn === turn)
+  const promptRow = inTurn.find(item => item.isPrompt === true || (item.kind === 'user' && item.major === true)) || null
+  const answers = inTurn.filter(item => item.kind === 'answer')
+  let answer = null
+  if (row.kind === 'answer') answer = row
+  else answer = answers.find(item => item.top >= row.top) || answers[answers.length - 1] || null
+  const prompt = promptRow ? (promptRow.text || promptRow.title || '') : (row.title || '')
+  return {
+    turn,
+    prompt,
+    lead: answer ? (answer.text || '') : (row.text || ''),
+    markdown: answer ? (answer.md || '') : (row.md || ''),
+    row,
+    answer,
+  }
+}
+
+/** 比较两组刻度轨锚点是否等价（避免滚动时无意义的 React 状态更新）。 */
+export function sameRailAnchors(left, right) {
+  if (left === right) return true
+  if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false
+  for (let i = 0; i < left.length; i += 1) {
+    const a = left[i]
+    const b = right[i]
+    if (a === b) continue
+    if (!a || !b) return false
+    if (a.kind !== b.kind || a.major !== b.major || a.turn !== b.turn || a.top !== b.top || a.ratio !== b.ratio
+      || a.title !== b.title || a.text !== b.text || a.md !== b.md || a.key !== b.key
+      || (a.isPrompt === true) !== (b.isPrompt === true)) return false
+  }
+  return true
+}

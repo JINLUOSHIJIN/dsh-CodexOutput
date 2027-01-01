@@ -6,13 +6,16 @@ import {
   answerText,
   buildGroupLabel,
   categoryPhrase,
+  clampRatio,
   classifyTool,
   contentText,
+  dedupeRailMajors,
   extractToolDetail,
   fileExtLabel,
   formatClock,
   formatDuration,
   formatQuestionReply,
+  formatRailPercent,
   formatTurnDuration,
   imageAttachments,
   isAbsolutePath,
@@ -20,12 +23,17 @@ import {
   looksLikeFilePath,
   markdownToPlain,
   normalizePrefs,
+  pickRailCard,
+  pickRailPreview,
   preparingPhrase,
+  railMarkdownExcerpt,
   reasoningTexts,
   resolveWorkspacePath,
   runningPhrase,
+  sameRailAnchors,
   savePrefs,
   sessionFileAddress,
+  snapRailRatio,
   toolDurationMs,
   toolLabel,
   toolOutputText,
@@ -340,4 +348,143 @@ test('loadPrefs 将旧版刻度线偏好迁移为默认隐藏', () => {
   const prefs = loadPrefs(storage)
   assert.equal(prefs.codex.showRail, false)
   assert.equal(JSON.parse(map.get(PREFS_STORAGE_KEY)).version, 2)
+})
+
+test('刻度轨：clampRatio 与 formatRailPercent', () => {
+  assert.equal(clampRatio(-0.4), 0)
+  assert.equal(clampRatio(0.42), 0.42)
+  assert.equal(clampRatio(1.9), 1)
+  assert.equal(clampRatio(Number.NaN), 0)
+  assert.equal(clampRatio(undefined), 0)
+  assert.equal(formatRailPercent(0), '0%')
+  assert.equal(formatRailPercent(0.424), '42%')
+  assert.equal(formatRailPercent(0.425), '43%')
+  assert.equal(formatRailPercent(1.2), '100%')
+  assert.equal(formatRailPercent(-1), '0%')
+})
+
+test('刻度轨：snapRailRatio 只在靠近主刻度时吸附', () => {
+  const anchors = [
+    { key: '0:user', ratio: 0.12, major: true, kind: 'user' },
+    { key: '1:answer', ratio: 0.2, major: false, kind: 'answer' },
+    { key: '2:user', ratio: 0.55, major: true, kind: 'user' },
+  ]
+  const near = snapRailRatio(anchors, 0.13)
+  assert.equal(near.ratio, 0.12)
+  assert.equal(near.anchor.key, '0:user')
+  const far = snapRailRatio(anchors, 0.4)
+  assert.equal(far.ratio, 0.4)
+  assert.equal(far.anchor, null)
+  // 非主刻度不参与吸附
+  const nonMajor = snapRailRatio(anchors, 0.2)
+  assert.equal(nonMajor.anchor, null)
+  assert.equal(nonMajor.ratio, 0.2)
+  // 阈值边界与自定义阈值
+  assert.equal(snapRailRatio(anchors, 0.12 + 0.022).anchor.key, '0:user')
+  assert.equal(snapRailRatio(anchors, 0.12 + 0.023).anchor, null)
+  assert.equal(snapRailRatio(anchors, 0.54, 0.05).anchor.key, '2:user')
+  // 空锚点与越界输入
+  assert.deepEqual(snapRailRatio([], 0.3), { ratio: 0.3, anchor: null })
+  assert.deepEqual(snapRailRatio(null, 2), { ratio: 1, anchor: null })
+  const single = snapRailRatio([{ key: 'a', ratio: 1, major: true }], 0.995)
+  assert.equal(single.ratio, 1)
+})
+
+test('刻度轨：pickRailPreview 取目标位置之前最近的行', () => {
+  const rows = [
+    { key: 'u1', kind: 'user', top: 10, title: '你的消息', text: '第一条' },
+    { key: 'a1', kind: 'answer', top: 120, title: '回答', text: '回答一' },
+    { key: 's1', kind: 'step', top: 480, title: '过程步骤', text: '已运行 2 条命令' },
+    { key: 'u2', kind: 'user', top: 600, title: '你的消息', text: '第二条' },
+  ]
+  assert.equal(pickRailPreview(rows, 0).key, 'u1')
+  assert.equal(pickRailPreview(rows, 10).key, 'u1')
+  assert.equal(pickRailPreview(rows, 119).key, 'u1')
+  assert.equal(pickRailPreview(rows, 120).key, 'a1')
+  assert.equal(pickRailPreview(rows, 500).key, 's1')
+  assert.equal(pickRailPreview(rows, 99999).key, 'u2')
+  // 乱序输入时仍按 top 选择
+  const shuffled = [rows[3], rows[1], rows[0], rows[2]]
+  assert.equal(pickRailPreview(shuffled, 300).key, 'a1')
+  assert.equal(pickRailPreview([], 10), null)
+  assert.equal(pickRailPreview(null, 10), null)
+  assert.equal(pickRailPreview([{ key: 'x', top: 5 }, { key: 'y', top: 50 }], Number.NaN).key, 'x')
+})
+
+test('刻度轨：sameRailAnchors 比较锚点集合', () => {
+  const a = [{ key: '0:user', kind: 'user', major: true, turn: 1, top: 10, ratio: 0.1, title: 't', text: 'x', md: '' }]
+  const b = [{ ...a[0] }]
+  assert.equal(sameRailAnchors(a, a), true)
+  assert.equal(sameRailAnchors(a, b), true)
+  assert.equal(sameRailAnchors(a, [{ ...a[0], top: 11 }]), false)
+  assert.equal(sameRailAnchors(a, [{ ...a[0], text: 'y' }]), false)
+  assert.equal(sameRailAnchors(a, [{ ...a[0], md: '# h' }]), false)
+  assert.equal(sameRailAnchors(a, [{ ...a[0], major: false }]), false)
+  assert.equal(sameRailAnchors(a, []), false)
+  assert.equal(sameRailAnchors(null, []), false)
+  assert.equal(sameRailAnchors([], []), true)
+})
+
+test('刻度轨：railMarkdownExcerpt 去掉代码块/图片并截断', () => {
+  const raw = '# 标题\n\n第一段 **重点**。\n\n```js\nconsole.log(1)\n```\n\n![图](a.png)\n\n- 条目一\n- 条目二'
+  const excerpt = railMarkdownExcerpt(raw)
+  assert.equal(excerpt.includes('console.log'), false)
+  assert.equal(excerpt.includes('a.png'), false)
+  assert.match(excerpt, /^# 标题/)
+  assert.match(excerpt, /- 条目一/)
+  const cut = railMarkdownExcerpt(`${'甲'.repeat(40)}\n${'乙'.repeat(200)}`, 100)
+  assert.equal(cut.endsWith('…'), true)
+  assert.equal(cut.length <= 101, true)
+  assert.equal(railMarkdownExcerpt('', 100), '')
+  assert.equal(railMarkdownExcerpt(null), '')
+  assert.equal(railMarkdownExcerpt('```\nunclosed'), '')
+})
+
+test('刻度轨：pickRailCard 将悬停行归并到所在轮次的提问与回答', () => {
+  const anchors = [
+    { key: '0:user', kind: 'user', major: true, turn: 1, top: 10, title: '你的消息', text: '帮我做 A', md: '' },
+    { key: '1:step', kind: 'step', major: false, turn: 1, top: 60, title: '过程步骤', text: '已运行 2 条命令', md: '' },
+    { key: '2:answer', kind: 'answer', major: false, turn: 1, top: 120, title: '回答', text: 'A 已完成', md: '## 完成\n\n- 步骤一' },
+    { key: '3:user', kind: 'user', major: true, turn: 2, top: 200, title: '你的消息', text: '继续 B', md: '' },
+    { key: '4:answer', kind: 'answer', major: false, turn: 2, top: 260, title: '回答', text: 'B 进行中', md: 'B 正文' },
+  ]
+  const fromUser = pickRailCard(anchors, anchors[0])
+  assert.equal(fromUser.prompt, '帮我做 A')
+  assert.equal(fromUser.lead, 'A 已完成')
+  assert.equal(fromUser.markdown, '## 完成\n\n- 步骤一')
+  assert.equal(fromUser.answer.key, '2:answer')
+  const fromStep = pickRailCard(anchors, anchors[1])
+  assert.equal(fromStep.answer.key, '2:answer')
+  const fromNextUser = pickRailCard(anchors, anchors[3])
+  assert.equal(fromNextUser.prompt, '继续 B')
+  assert.equal(fromNextUser.markdown, 'B 正文')
+  const loose = pickRailCard(anchors, { key: 'x', kind: 'note', turn: 0, title: '提示', text: '上下文已压缩', md: '' })
+  assert.equal(loose.prompt, '提示')
+  assert.equal(loose.lead, '上下文已压缩')
+  assert.equal(loose.markdown, '')
+  assert.equal(pickRailCard(anchors, null), null)
+  // 只有提问、尚无回答的轮次
+  const onlyPrompt = pickRailCard([anchors[3]], anchors[3])
+  assert.equal(onlyPrompt.prompt, '继续 B')
+  assert.equal(onlyPrompt.lead, '继续 B')
+  assert.equal(onlyPrompt.markdown, '')
+})
+
+test('刻度轨：dedupeRailMajors 在重叠比例上保留最新轮次主刻度', () => {
+  const list = [
+    { key: 'a', kind: 'user', major: true, isPrompt: true, turn: 1, ratio: 0, text: 'A' },
+    { key: 'b', kind: 'user', major: true, isPrompt: true, turn: 2, ratio: 0.1, text: 'B' },
+    { key: 'c', kind: 'user', major: true, isPrompt: true, turn: 3, ratio: 0.1, text: 'C' },
+    { key: 'd', kind: 'user', major: false, isPrompt: false, turn: 3, ratio: 0.1, text: 'C2' },
+    { key: 'e', kind: 'user', major: true, isPrompt: true, turn: 4, ratio: 0.5, text: 'D' },
+  ]
+  dedupeRailMajors(list)
+  assert.deepEqual(list.filter(item => item.major).map(item => item.key), ['a', 'c', 'e'])
+  assert.equal(list[1].isPrompt, true)
+  assert.equal(list[1].turn, 2)
+  assert.equal(list[2].major, true)
+  // 仍能通过 isPrompt 找到被取消主刻度标记的轮次提问
+  const card = pickRailCard(list, { key: 'x', kind: 'answer', turn: 2, top: 600, title: '回答', text: '答复', md: '' })
+  assert.equal(card.prompt, 'B')
+  assert.equal(card.lead, '答复')
 })

@@ -85,10 +85,12 @@ test('client.js 是合法的 __ModuleLoader__ 工厂并可导出 apply/inject', 
     useId: () => 'dsx-id',
   }
   const primitives = { MarkdownDelegateProvider: ({ children }) => children ?? null, MarkdownText: () => null }
+  const reactDom = { createPortal: node => node, flushSync: fn => fn() }
   const required = []
   const fakeRequire = (spec) => {
     required.push(spec)
     if (spec === 'react') return React
+    if (spec === 'react-dom') return reactDom
     if (spec === '@deepseek-ai/dsh-client-ui-primitives') return primitives
     throw new Error(`unexpected external require: ${spec}`)
   }
@@ -98,7 +100,7 @@ test('client.js 是合法的 __ModuleLoader__ 工厂并可导出 apply/inject', 
   assert.equal(typeof exports.apply, 'function')
   assert.equal(typeof exports.applyPrefsToDocument, 'function')
   assert.equal(typeof exports.clearPrefsFromDocument, 'function')
-  assert.deepEqual([...new Set(required)].sort(), ['@deepseek-ai/dsh-client-ui-primitives', 'react'])
+  assert.deepEqual([...new Set(required)].sort(), ['@deepseek-ai/dsh-client-ui-primitives', 'react', 'react-dom'])
 })
 
 test('client.js 的 apply 注册三个扩展点且样式注入可清理', () => {
@@ -147,7 +149,8 @@ test('client.js 的 apply 注册三个扩展点且样式注入可清理', () => 
     useSyncExternalStore: (_s, g) => g(), useId: () => 'id',
   }
   const primitives = { MarkdownDelegateProvider: ({ children }) => children ?? null, MarkdownText: () => null }
-  const exports = registration.factory(spec => (spec === 'react' ? React : spec === '@deepseek-ai/dsh-client-ui-primitives' ? primitives : null))
+  const reactDom = { createPortal: node => node }
+  const exports = registration.factory(spec => (spec === 'react' ? React : spec === 'react-dom' ? reactDom : spec === '@deepseek-ai/dsh-client-ui-primitives' ? primitives : null))
   const registrations = []
   const effects = []
   const slots = {
@@ -193,7 +196,9 @@ test('client.js 的 apply 注册三个扩展点且样式注入可清理', () => 
 
 test('样式覆盖视图、原版调整、切换与设置页面所需的关键类名', () => {
   for (const token of [
-    '.dsx-view', '.dsx-frame', '.dsx-rail', '.dsx-rail-marker', '.dsx-column', '.dsx-flow',
+    '.dsx-view', '.dsx-frame', '.dsx-rail', '.dsx-rail-marker', '.dsx-rail-major', '.dsx-rail-hover-tick',
+    '.dsx-rail-glow', '.dsx-rail-tip', '.dsx-rail-tip-head', '.dsx-rail-tip-title', '.dsx-rail-tip-pct', '.dsx-rail-tip-text',
+    '.dsx-column', '.dsx-flow',
     '.dsx-user-bubble', '.dsx-turn-meta', '.dsx-step-head', '.dsx-step-body', '.dsx-reason-head',
     '.dsx-tool-head', '.dsx-tool-output', '.dsx-answer', '.dsx-md', '.dsx-running', '.dsx-note-head',
     '.dsx-error', '.dsx-tail-actions', '.dsx-older', '.dsx-to-bottom', '.dsx-switch-btn',

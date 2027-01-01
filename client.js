@@ -3,7 +3,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     var module = { exports: {} };
     var exports = module.exports;
-/* dsh-codex-output v0.1.5 — 浏览器端 bundle（由 src/client 构建生成，请勿直接手改）。 */
+/* dsh-codex-output v0.2.0 — 浏览器端 bundle（由 src/client 构建生成，请勿直接手改）。 */
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -600,6 +600,101 @@ function sessionFileAddress(sessionId, path) {
   const normalized = String(path).replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
   return `${FILE_ADDRESS_PREFIX}session/${encodeSegment(String(sessionId))}/${encodePath(normalized)}`;
 }
+function clampRatio(ratio) {
+  const value = typeof ratio === "number" && Number.isFinite(ratio) ? ratio : 0;
+  return Math.min(1, Math.max(0, value));
+}
+function snapRailRatio(anchors, ratio, threshold = 0.022) {
+  const raw = clampRatio(ratio);
+  if (!Array.isArray(anchors) || anchors.length === 0) return { ratio: raw, anchor: null };
+  let best = null;
+  let bestDist = Infinity;
+  for (const anchor of anchors) {
+    if (!anchor || anchor.major !== true || typeof anchor.ratio !== "number" || !Number.isFinite(anchor.ratio)) continue;
+    const dist = Math.abs(clampRatio(anchor.ratio) - raw);
+    if (dist < bestDist) {
+      bestDist = dist;
+      best = anchor;
+    }
+  }
+  if (best !== null && bestDist <= threshold) return { ratio: clampRatio(best.ratio), anchor: best };
+  return { ratio: raw, anchor: null };
+}
+function pickRailPreview(rows, targetY) {
+  if (!Array.isArray(rows) || rows.length === 0) return null;
+  const y = typeof targetY === "number" && Number.isFinite(targetY) ? targetY : 0;
+  let chosen = null;
+  let first = null;
+  for (const row of rows) {
+    if (!row || typeof row.top !== "number" || !Number.isFinite(row.top)) continue;
+    if (first === null || row.top < first.top) first = row;
+    if (row.top <= y && (chosen === null || row.top >= chosen.top)) chosen = row;
+  }
+  return chosen ?? first;
+}
+function formatRailPercent(ratio) {
+  return `${Math.round(clampRatio(ratio) * 100)}%`;
+}
+function railMarkdownExcerpt(markdown, max = 1200) {
+  let text = typeof markdown === "string" ? markdown : "";
+  if (!text) return "";
+  const limit = typeof max === "number" && Number.isFinite(max) && max > 80 ? Math.floor(max) : 1200;
+  if (text.length > limit * 2) text = text.slice(0, limit * 2);
+  text = text.replace(/\r\n?/g, "\n").replace(/```[\s\S]*?(?:```|$)/g, "\n").replace(/~~~[\s\S]*?(?:~~~|$)/g, "\n").replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/[ \t]+\n/g, "\n").replace(/\n{3,}/g, "\n\n").trim();
+  if (text.length > limit) {
+    const cut = text.slice(0, limit);
+    const breakAt = cut.lastIndexOf("\n");
+    const clipped = breakAt > limit * 0.55 ? cut.slice(0, breakAt) : cut;
+    text = `${clipped.trimEnd()}\u2026`;
+  }
+  return text;
+}
+function dedupeRailMajors(anchors) {
+  if (!Array.isArray(anchors)) return anchors;
+  const seen = /* @__PURE__ */ new Set();
+  for (let i = anchors.length - 1; i >= 0; i -= 1) {
+    const anchor = anchors[i];
+    if (!anchor || anchor.major !== true) continue;
+    if (seen.has(anchor.ratio)) anchor.major = false;
+    else seen.add(anchor.ratio);
+  }
+  return anchors;
+}
+function pickRailCard(anchors, row) {
+  if (!row || typeof row !== "object") return null;
+  const list = Array.isArray(anchors) ? anchors : [];
+  const turn = typeof row.turn === "number" && row.turn > 0 ? row.turn : 0;
+  if (turn === 0) {
+    return { turn: 0, prompt: row.title || "", lead: row.text || "", markdown: row.md || "", row, answer: null };
+  }
+  const inTurn = list.filter((item) => item && item.turn === turn);
+  const promptRow = inTurn.find((item) => item.isPrompt === true || item.kind === "user" && item.major === true) || null;
+  const answers = inTurn.filter((item) => item.kind === "answer");
+  let answer = null;
+  if (row.kind === "answer") answer = row;
+  else answer = answers.find((item) => item.top >= row.top) || answers[answers.length - 1] || null;
+  const prompt = promptRow ? promptRow.text || promptRow.title || "" : row.title || "";
+  return {
+    turn,
+    prompt,
+    lead: answer ? answer.text || "" : row.text || "",
+    markdown: answer ? answer.md || "" : row.md || "",
+    row,
+    answer
+  };
+}
+function sameRailAnchors(left, right) {
+  if (left === right) return true;
+  if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length) return false;
+  for (let i = 0; i < left.length; i += 1) {
+    const a = left[i];
+    const b = right[i];
+    if (a === b) continue;
+    if (!a || !b) return false;
+    if (a.kind !== b.kind || a.major !== b.major || a.turn !== b.turn || a.top !== b.top || a.ratio !== b.ratio || a.title !== b.title || a.text !== b.text || a.md !== b.md || a.key !== b.key || a.isPrompt === true !== (b.isPrompt === true)) return false;
+  }
+  return true;
+}
 
 // src/client/store.js
 function createPrefsStore(env = {}) {
@@ -717,94 +812,257 @@ var CSS_TEXT = `
 
 .dsx-frame {
   display: grid;
-  grid-template-columns: 44px minmax(0, 1fr) 44px;
+  grid-template-columns: 30px minmax(0, 1fr) 30px;
   justify-content: center;
-  column-gap: 10px;
-  width: min(100%, calc(var(--dsx-cw) + 108px));
+  column-gap: 8px;
+  width: min(100%, calc(var(--dsx-cw) + 116px));
+  margin-inline: auto;
   padding: 0 20px;
   position: relative;
 }
-.dsx-view[data-rail="off"] .dsx-frame { grid-template-columns: minmax(0, 1fr); width: min(100%, var(--dsx-cw)); }
+.dsx-view[data-rail="off"] .dsx-frame { grid-template-columns: minmax(0, 1fr); width: min(100%, calc(var(--dsx-cw) + 40px)); }
 .dsx-column { grid-column: 2; width: 100%; min-width: 0; display: flex; flex-direction: column; }
 .dsx-rail-spacer { grid-column: 3; pointer-events: none; }
+.dsx-view[data-rail="off"] .dsx-column { grid-column: 1; grid-row: 1; }
 .dsx-view[data-rail="off"] .dsx-rail {
-  position: absolute;
-  left: 0;
-  top: 0;
-  z-index: 2;
-  width: 30px;
+  grid-column: 1;
+  grid-row: 1;
+  justify-self: start;
+  width: 18px;
+  margin-left: -18px;
   opacity: 0;
-  pointer-events: auto;
   transition: opacity 160ms ease;
 }
 .dsx-view[data-rail="off"] .dsx-rail:hover,
 .dsx-view[data-rail="off"] .dsx-rail:focus-within { opacity: 1; }
-.dsx-view[data-rail="off"] .dsx-rail::after {
-  content: attr(data-hint);
-  position: absolute;
-  left: 26px;
-  top: 4px;
-  padding: 3px 7px;
-  border: 1px solid var(--dsx-border);
-  border-radius: 7px;
-  background: var(--dsx-surface);
-  color: var(--dsx-fg-2);
-  box-shadow: 0 4px 14px color-mix(in srgb, #000 12%, transparent);
-  font-size: 11px;
-  line-height: 1.3;
-  white-space: nowrap;
-  opacity: 0;
-  transform: translateX(-3px);
-  pointer-events: none;
-  transition: opacity 140ms ease, transform 140ms ease;
-}
-.dsx-view[data-rail="off"] .dsx-rail:hover::after,
-.dsx-view[data-rail="off"] .dsx-rail:focus-within::after { opacity: 1; transform: translateX(0); }
-.dsx-view[data-rail="off"] .dsx-column { grid-column: 1; }
 @media (max-width: 900px) {
   .dsx-frame { grid-template-columns: minmax(0, 1fr); padding: 0 16px; column-gap: 0; }
   .dsx-column { grid-column: 1; }
-  .dsx-rail { display: none; }
+  .dsx-rail, .dsx-rail-spacer { display: none; }
 }
 
-/* \u5DE6\u4FA7\u523B\u5EA6\u8F68 */
+/* \u5DE6\u4FA7\u523B\u5EA6\u8F68\uFF1A\u7D27\u51D1\u578B\u53EF\u4EA4\u4E92\u6587\u6863\u5BFC\u822A\u5C3A\uFF08\u60AC\u505C\u9884\u89C8\u3001\u78C1\u5438\u4E3B\u523B\u5EA6\u3001\u70B9\u51FB/\u62D6\u52A8\u8DF3\u8F6C\u3001\u952E\u76D8\u64CD\u4F5C\uFF09 */
 .dsx-rail {
+  --dsx-rail-gap: 3px;
   grid-column: 1;
   position: sticky;
-  top: 0;
+  top: 10px;
   align-self: start;
-  height: var(--dsx-rail-h, 0px);
+  height: 0;
+  min-height: 0;
   pointer-events: none;
-  display: flex;
-  justify-content: flex-end;
-  padding-right: 4px;
+  z-index: 3;
 }
-.dsx-rail-inner { position: relative; width: 14px; height: 100%; }
+.dsx-rail-inner {
+  position: absolute;
+  top: 0;
+  right: 0;
+  width: 100%;
+  height: var(--dsx-rail-h, 0px);
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  outline: none;
+}
+.dsx-rail[data-dragging="true"] .dsx-rail-inner { cursor: grabbing; }
+.dsx-rail-inner:focus-visible {
+  outline: 2px solid color-mix(in srgb, var(--dsx-brand) 72%, transparent);
+  outline-offset: -2px;
+  border-radius: 7px;
+}
 .dsx-rail-inner::before {
   content: '';
   position: absolute;
-  inset: 0;
-  background-image: repeating-linear-gradient(
-    to bottom,
-    color-mix(in srgb, var(--dsx-fg-3) 46%, transparent) 0px,
-    color-mix(in srgb, var(--dsx-fg-3) 46%, transparent) 1.5px,
-    transparent 1.5px,
-    transparent 15px
-  );
+  top: 0;
+  bottom: 0;
+  right: var(--dsx-rail-gap);
+  width: 11px;
+  background-image:
+    repeating-linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--dsx-fg-3) 46%, transparent) 0px,
+      color-mix(in srgb, var(--dsx-fg-3) 46%, transparent) 1.5px,
+      transparent 1.5px,
+      transparent 12px
+    ),
+    repeating-linear-gradient(
+      to bottom,
+      color-mix(in srgb, var(--dsx-fg-3) 54%, transparent) 0px,
+      color-mix(in srgb, var(--dsx-fg-3) 54%, transparent) 1.5px,
+      transparent 1.5px,
+      transparent 48px
+    );
   background-repeat: no-repeat;
-  background-size: 9px 100%;
-  background-position: right top;
+  background-size: 7px 100%, 11px 100%;
+  background-position: right top, right top;
+  transition: opacity 140ms ease;
+}
+.dsx-rail-major {
+  position: absolute;
+  right: calc(var(--dsx-rail-gap) - 1px);
+  width: 15px;
+  height: 2px;
+  border-radius: 1px;
+  background: color-mix(in srgb, var(--dsx-fg-2) 82%, transparent);
+  transform: translateY(-1px);
+  transform-origin: right center;
+  pointer-events: none;
+  transition: background 140ms ease, box-shadow 140ms ease, transform 140ms ease;
+}
+.dsx-rail-major[data-active="true"] {
+  background: var(--dsx-brand);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsx-brand) 20%, transparent);
+  transform: translateY(-1px) scaleX(1.12);
 }
 .dsx-rail-marker {
   position: absolute;
-  right: 0;
-  top: calc(var(--dsx-rail-progress, 0) * (100% - 14px));
-  width: 13px;
+  right: var(--dsx-rail-gap);
+  top: calc(var(--dsx-rail-progress, 0) * (100% - 12px));
+  width: 11px;
   height: 2px;
   border-radius: 2px;
   background: var(--dsx-fg-2);
-  opacity: 0.9;
-  transition: top 90ms linear;
+  opacity: 0.85;
+  pointer-events: none;
+  transition: top 90ms linear, opacity 140ms ease;
+}
+.dsx-rail-glow {
+  position: absolute;
+  right: calc(var(--dsx-rail-gap) - 5px);
+  width: 22px;
+  height: 46px;
+  transform: translateY(-50%);
+  border-radius: 10px;
+  background: linear-gradient(
+    to bottom,
+    transparent,
+    color-mix(in srgb, var(--dsx-brand) 16%, transparent) 38%,
+    color-mix(in srgb, var(--dsx-brand) 26%, transparent) 50%,
+    color-mix(in srgb, var(--dsx-brand) 16%, transparent) 62%,
+    transparent
+  );
+  pointer-events: none;
+  animation: dsx-rail-glow-in 160ms ease-out;
+  transition: top 90ms cubic-bezier(0.2, 0.8, 0.2, 1), opacity 140ms ease;
+}
+.dsx-rail-hover-tick {
+  position: absolute;
+  right: calc(var(--dsx-rail-gap) - 2px);
+  width: 17px;
+  height: 2px;
+  border-radius: 2px;
+  background: var(--dsx-brand);
+  transform: translateY(-1px);
+  transform-origin: right center;
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--dsx-brand) 18%, transparent);
+  pointer-events: none;
+  animation: dsx-rail-hover-in 160ms cubic-bezier(0.2, 0.8, 0.2, 1);
+  transition: top 70ms ease-out;
+}
+.dsx-rail[data-dragging="true"] .dsx-rail-hover-tick {
+  height: 3px;
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--dsx-brand) 24%, transparent);
+}
+.dsx-rail[data-hover="true"] .dsx-rail-inner::before { opacity: 0.92; }
+.dsx-rail[data-hover="true"] .dsx-rail-marker { opacity: 0.4; }
+@keyframes dsx-rail-hover-in {
+  from { opacity: 0; transform: translateY(-1px) scaleX(0.45); }
+  to { opacity: 1; transform: translateY(-1px) scaleX(1); }
+}
+@keyframes dsx-rail-glow-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* \u523B\u5EA6\u8F68\u60AC\u505C\u9884\u89C8\u5361\u7247\uFF08Portal \u6302\u5230 .dsx-view \u5185\uFF0C\u7EE7\u627F\u4E0E\u6B63\u6587\u76F8\u540C\u7684\u4E3B\u9898\u4EE4\u724C\uFF1B\u53C2\u8003 Codex \u8F6E\u6B21\u9884\u89C8\u5361\uFF09 */
+.dsx-rail-tip {
+  position: fixed;
+  z-index: 90;
+  width: 340px;
+  max-width: min(340px, calc(100vw - 24px));
+  box-sizing: border-box;
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--dsx-border-2, rgba(31, 35, 40, 0.14));
+  background: var(--dsx-surface, var(--dsw-alias-bg-layer-1, #ffffff));
+  color: var(--dsx-fg, var(--dsw-alias-label-primary, #1f2328));
+  box-shadow: 0 14px 38px color-mix(in srgb, #000 15%, transparent), 0 2px 8px color-mix(in srgb, #000 6%, transparent);
+  font-size: 12.5px;
+  line-height: 1.55;
+  text-align: left;
+  pointer-events: none;
+  animation: dsx-tip-in 170ms cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.dsx-rail-tip-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.dsx-rail-tip-title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: 600;
+  font-size: 13.5px;
+  line-height: 1.45;
+  color: var(--dsx-fg, var(--dsw-alias-label-primary, #1f2328));
+}
+.dsx-rail-tip-tools { flex: none; display: inline-flex; align-items: center; gap: 7px; color: var(--dsx-fg-3, var(--dsw-alias-label-tertiary, #818b98)); }
+.dsx-rail-tip-pct { font-size: 11px; line-height: 1.4; font-variant-numeric: tabular-nums; }
+.dsx-rail-tip-mark { display: inline-flex; align-items: center; opacity: 0.85; }
+.dsx-rail-tip-mark svg { display: block; }
+.dsx-rail-tip-lead {
+  margin: 0 0 1px;
+  color: var(--dsx-fg-2, var(--dsw-alias-label-secondary, #59636e));
+  font-size: 12px;
+  line-height: 1.55;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.dsx-rail-tip-text {
+  display: -webkit-box;
+  -webkit-line-clamp: 3;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  color: var(--dsx-fg-2, var(--dsw-alias-label-secondary, #59636e));
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.dsx-rail-tip-doc { position: relative; margin-top: 8px; max-height: 108px; overflow: hidden; }
+.dsx-rail-tip-doc::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  height: 20px;
+  background: linear-gradient(to bottom, transparent, var(--dsx-surface, #ffffff));
+  pointer-events: none;
+}
+.dsx-rail-tip-doc-inner { padding-bottom: 20px; }
+.dsx-rail-tip-doc-inner [class*="_markdown"] {
+  font-size: 12.5px;
+  line-height: 1.6;
+  color: var(--dsx-fg-2, var(--dsw-alias-label-secondary, #59636e));
+}
+.dsx-rail-tip-doc-inner [class*="_markdown"] > :first-child { margin-top: 0; }
+.dsx-rail-tip-doc-inner [class*="_markdown"] > :last-child { margin-bottom: 0; }
+.dsx-rail-tip-doc-inner [class*="_markdown"] :is(h1, h2, h3, h4, h5, h6) {
+  margin: 7px 0 4px;
+  font-size: 13px;
+  font-weight: 650;
+  line-height: 1.45;
+  color: var(--dsx-fg, var(--dsw-alias-label-primary, #1f2328));
+}
+.dsx-rail-tip-doc-inner [class*="_markdown"] p { margin: 0 0 6px; }
+.dsx-rail-tip-doc-inner [class*="_markdown"] :is(ul, ol) { margin: 3px 0 6px; padding-left: 1.3em; }
+.dsx-rail-tip-doc-inner [class*="_markdown"] li { margin: 1px 0; padding-left: 1px; line-height: 1.6; }
+.dsx-rail-tip-doc-inner [class*="_markdown"] li::marker { color: var(--dsx-fg-3, var(--dsw-alias-label-tertiary, #818b98)); }
+.dsx-rail-tip-doc-inner [class*="_markdown"] li > p { margin: 2px 0; }
+.dsx-rail-tip-doc-inner [class*="_markdown"] :not(pre) > code { padding: 0 4px; font-size: 0.9em; }
+.dsx-rail-tip-doc-inner [class*="_markdown"] :is(pre, table, blockquote, img, hr) { display: none; }
+@keyframes dsx-tip-in {
+  from { opacity: 0; transform: translate3d(-6px, 2px, 0) scale(0.975); }
+  to { opacity: 1; transform: none; }
 }
 
 /* \u6D41\u5F0F\u5185\u5BB9\u5217 */
@@ -865,6 +1123,7 @@ var CSS_TEXT = `
   font-size: 13px;
   line-height: 1.55;
   cursor: pointer;
+  transition: color 140ms ease, background 140ms ease;
 }
 .dsx-turn-meta:hover { color: var(--dsx-fg-2); background: var(--dsx-hover); }
 .dsx-turn-meta svg { transition: transform 140ms ease; }
@@ -888,10 +1147,12 @@ var CSS_TEXT = `
   line-height: 1.5;
   cursor: pointer;
   text-align: left;
+  transition: background 140ms ease, color 140ms ease;
 }
 .dsx-step-head:hover { background: var(--dsx-hover); color: var(--dsx-fg); }
 .dsx-step-head:disabled { cursor: default; opacity: 0.78; }
-.dsx-step-icon { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; flex: none; color: var(--dsx-fg-3); }
+.dsx-step-icon { display: inline-flex; width: 16px; height: 16px; align-items: center; justify-content: center; flex: none; color: var(--dsx-fg-3); transition: color 140ms ease, transform 140ms ease; }
+.dsx-step-head:hover .dsx-step-icon { color: var(--dsx-fg-2); transform: scale(1.06); }
 .dsx-step-label { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .dsx-step-detail { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--dsx-fg-3); font-size: 12.5px; }
 .dsx-step-detail::before { content: '\xB7'; margin-right: 6px; color: var(--dsx-fg-3); }
@@ -926,6 +1187,7 @@ var CSS_TEXT = `
   line-height: 1.5;
   cursor: pointer;
   text-align: left;
+  transition: color 140ms ease, background 140ms ease;
 }
 .dsx-reason-head:hover { color: var(--dsx-fg-2); background: var(--dsx-hover); }
 .dsx-reason-title { flex: none; font-weight: 500; }
@@ -963,10 +1225,12 @@ var CSS_TEXT = `
   line-height: 1.5;
   cursor: pointer;
   text-align: left;
+  transition: background 140ms ease;
 }
 .dsx-tool-head:hover { background: var(--dsx-hover); }
 .dsx-tool-head:disabled { cursor: default; opacity: 0.84; }
-.dsx-tool-icon { flex: none; display: inline-flex; color: var(--dsx-fg-3); }
+.dsx-tool-icon { flex: none; display: inline-flex; color: var(--dsx-fg-3); transition: color 140ms ease; }
+.dsx-tool-head:hover .dsx-tool-icon { color: var(--dsx-fg-2); }
 .dsx-tool-name { flex: none; color: var(--dsx-fg-2); font-weight: 500; }
 .dsx-tool-detail { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-family: var(--dsx-code); font-size: 12px; color: var(--dsx-fg-3); }
 .dsx-tool-status { flex: none; display: inline-flex; align-items: center; gap: 4px; margin-left: auto; padding-left: 8px; color: var(--dsx-fg-3); font-size: 11.5px; white-space: nowrap; }
@@ -1179,9 +1443,9 @@ var CSS_TEXT = `
 
 /* \u8F6E\u6B21\u5C3E\u90E8\u64CD\u4F5C\uFF08\u590D\u5236\u56DE\u7B54\uFF09 */
 .dsx-tail { margin: 2px 0 12px; min-height: 2px; }
-.dsx-tail-actions { display: inline-flex; gap: 4px; opacity: 0; transition: opacity 140ms ease; }
-.dsx-tail:hover .dsx-tail-actions, .dsx-tail:focus-within .dsx-tail-actions { opacity: 1; }
-@media (hover: none) { .dsx-tail-actions { opacity: 1; } }
+.dsx-tail-actions { display: inline-flex; gap: 4px; opacity: 0; transform: translateY(3px); transition: opacity 150ms ease, transform 150ms ease; }
+.dsx-tail:hover .dsx-tail-actions, .dsx-tail:focus-within .dsx-tail-actions { opacity: 1; transform: none; }
+@media (hover: none) { .dsx-tail-actions { opacity: 1; transform: none; } }
 .dsx-icon-btn {
   display: inline-flex;
   align-items: center;
@@ -1195,8 +1459,17 @@ var CSS_TEXT = `
   font-size: 12px;
   line-height: 1.5;
   cursor: pointer;
+  transition: color 140ms ease, background 140ms ease, transform 100ms ease;
 }
 .dsx-icon-btn:hover { color: var(--dsx-fg-2); background: var(--dsx-hover); }
+.dsx-icon-btn:active { transform: scale(0.96); }
+
+/* \u6B65\u9AA4 / \u601D\u8003 / \u5DE5\u5177\u8F93\u51FA\u7684\u5C55\u5F00\u52A8\u753B */
+.dsx-step-body, .dsx-reason-body, .dsx-tool-output, .dsx-note-body { animation: dsx-reveal-in 170ms ease-out; }
+@keyframes dsx-reveal-in {
+  from { opacity: 0; transform: translateY(-4px); }
+  to { opacity: 1; transform: none; }
+}
 
 /* \u52A0\u8F7D\u66F4\u65E9 / \u5360\u4F4D */
 .dsx-older { display: flex; justify-content: center; padding: 2px 0 10px; }
@@ -1231,9 +1504,18 @@ var CSS_TEXT = `
   box-shadow: 0 2px 10px rgba(0, 0, 0, 0.12), 0 1px 2px rgba(0, 0, 0, 0.06);
   cursor: pointer;
   transform: translateY(-50%);
+  transition: transform 160ms cubic-bezier(0.2, 0.8, 0.2, 1), color 140ms ease, border-color 140ms ease, box-shadow 160ms ease;
+  animation: dsx-to-bottom-in 190ms cubic-bezier(0.2, 0.8, 0.2, 1);
 }
-.dsx-to-bottom:hover { color: var(--dsx-fg); border-color: var(--dsx-brand); }
+.dsx-to-bottom svg { transition: transform 150ms ease; }
+.dsx-to-bottom:hover { color: var(--dsx-fg); border-color: var(--dsx-brand); transform: translateY(-50%) scale(1.06); box-shadow: 0 5px 16px color-mix(in srgb, var(--dsx-brand) 20%, transparent); }
+.dsx-to-bottom:hover svg { transform: translateY(1.5px); }
+.dsx-to-bottom:active { transform: translateY(-50%) scale(0.94); }
 .dsx-to-bottom:focus-visible { border-color: var(--dsx-brand); }
+@keyframes dsx-to-bottom-in {
+  from { opacity: 0; transform: translateY(-42%) scale(0.82); }
+  to { opacity: 1; transform: translateY(-50%) scale(1); }
+}
 
 /* \u5934\u90E8\u5FEB\u6377\u5207\u6362 */
 .dsx-switch {
@@ -1451,13 +1733,19 @@ html[data-dsx-orig-density="relaxed"] [data-conversation-content]:has([data-slot
 @media (prefers-reduced-motion: reduce) {
   .dsx-step[data-live="true"] .dsx-step-label,
   .dsx-running-label,
-  .dsx-answer[data-streaming="true"] .dsx-md [class*="_markdown"] > :last-child::after { animation: none; }
-  .dsx-rail-marker, .dsx-step-chev, .dsx-turn-meta svg, .dsx-toggle, .dsx-toggle::after { transition: none; }
+  .dsx-answer[data-streaming="true"] .dsx-md [class*="_markdown"] > :last-child::after,
+  .dsx-rail-tip, .dsx-rail-glow, .dsx-rail-hover-tick, .dsx-to-bottom,
+  .dsx-step-body, .dsx-reason-body, .dsx-tool-output, .dsx-note-body { animation: none; }
+  .dsx-rail-marker, .dsx-rail-major, .dsx-rail-inner::before, .dsx-rail-hover-tick, .dsx-rail-glow,
+  .dsx-view[data-rail="off"] .dsx-rail, .dsx-step-chev, .dsx-step-icon, .dsx-step-head, .dsx-turn-meta,
+  .dsx-reason-head, .dsx-tool-head, .dsx-tool-icon, .dsx-turn-meta svg, .dsx-toggle, .dsx-toggle::after,
+  .dsx-tail-actions, .dsx-icon-btn, .dsx-to-bottom, .dsx-to-bottom svg { transition: none; }
 }
 `;
 
 // src/client/view.js
 var React2 = __toESM(require("react"), 1);
+var import_react_dom = require("react-dom");
 var import_dsh_client_ui_primitives = require("@deepseek-ai/dsh-client-ui-primitives");
 
 // src/client/icons.js
@@ -1536,6 +1824,9 @@ var PATHS = {
   arrowDown: [
     ["path", { d: "M8 3v10" }],
     ["path", { d: "M4.4 9.4L8 13l3.6-3.6" }]
+  ],
+  bookmark: [
+    ["path", { d: "M4.4 2.6h7.2c.6 0 1 .4 1 1v9.8L8 10.6l-4.6 2.8V3.6c0-.6.4-1 1-1z" }]
   ],
   copy: [
     ["rect", { x: 5.4, y: 5.4, width: 8, height: 8, rx: 1.8 }],
@@ -1702,12 +1993,20 @@ var ZH = {
   "view.imageAlt": "\u7528\u6237\u53D1\u9001\u7684\u56FE\u7247",
   "view.imageOpen": "\u653E\u5927\u56FE\u7247",
   "view.imageClose": "\u5173\u95ED\u56FE\u7247\u9884\u89C8",
-  "view.railHint": "\u60AC\u505C\u663E\u793A\u4EFB\u52A1\u523B\u5EA6\u7EBF",
   "view.fileChip": "\u6587\u4EF6",
   "view.unknown": "\u672A\u8BC6\u522B\u7684\u5185\u5BB9\uFF08{kind}\uFF09",
   "view.questionReply": "\u5DF2\u56DE\u590D\u63D0\u95EE",
   "view.turnSuffix": " \xB7 {n} \u6B21\u5DE5\u5177\u8C03\u7528",
   "view.thinkingBody": "\uFF08\u6CA1\u6709\u66F4\u591A\u53EF\u663E\u793A\u7684\u7EC6\u8282\uFF09",
+  "rail.aria": "\u6587\u6863\u523B\u5EA6\u8F68\uFF1A\u60AC\u505C\u9884\u89C8\uFF0C\u70B9\u51FB\u6216\u62D6\u52A8\u8DF3\u8F6C\uFF0C\u65B9\u5411\u952E\u6EDA\u52A8",
+  "rail.user": "\u4F60\u7684\u6D88\u606F",
+  "rail.turn": "\u8F6E\u6B21\u4FE1\u606F",
+  "rail.step": "\u8FC7\u7A0B\u6B65\u9AA4",
+  "rail.answer": "\u56DE\u7B54",
+  "rail.note": "\u63D0\u793A",
+  "rail.running": "\u8FDB\u884C\u4E2D",
+  "rail.jump": "\u8DF3\u8F6C\u5230\u6B64\u5904",
+  "rail.turnN": "\u7B2C {n} \u8F6E",
   "set.nav": "Codex \u8F93\u51FA",
   "set.navEn": "Codex Output",
   "set.title": "Codex \u8F93\u51FA\u6837\u5F0F",
@@ -1730,8 +2029,8 @@ var ZH = {
   "set.userBubble": "\u7528\u6237\u6D88\u606F\u6C14\u6CE1",
   "set.userBubble.blue": "\u6D45\u84DD\u6C14\u6CE1",
   "set.userBubble.neutral": "\u4E2D\u6027\u6C14\u6CE1",
-  "set.showRail": "\u663E\u793A\u5DE6\u4FA7\u523B\u5EA6\u7EBF",
-  "set.showRailHint": "\u5173\u95ED\u540E\u9690\u85CF\u6B63\u6587\u5DE6\u4FA7\u7684\u591A\u6761\u77ED\u7EBF\u4E0E\u8FDB\u5EA6\u6807\u8BB0\uFF0C\u8BA9\u8868\u683C\u548C\u957F\u6587\u672C\u83B7\u5F97\u66F4\u5B8C\u6574\u7684\u6A2A\u5411\u7A7A\u95F4\u3002",
+  "set.showRail": "\u5DE6\u4FA7\u523B\u5EA6\u7EBF\u5E38\u9A7B\u663E\u793A",
+  "set.showRailHint": "\u9ED8\u8BA4\u9690\u85CF\uFF1A\u60AC\u505C\u6B63\u6587\u5DE6\u4FA7\u8FB9\u7F18\u65F6\u4E34\u65F6\u663E\u5F62\uFF0C\u53EF\u9884\u89C8\u5404\u8F6E\u6B21/\u56DE\u7B54\u5E76\u70B9\u51FB\u6216\u62D6\u52A8\u8DF3\u8F6C\uFF1B\u5F00\u542F\u540E\u59CB\u7EC8\u663E\u793A\uFF0C\u5E76\u5360\u7528\u5DE6\u4FA7\u5C11\u91CF\u5BBD\u5EA6\u3002",
   "set.showTurnMeta": "\u663E\u793A\u300C\u7528\u65F6\u300D\u4E0E\u8FC7\u7A0B\u6298\u53E0",
   "set.showTurnMetaHint": "\u5728\u6BCF\u8F6E\u56DE\u7B54\u4E0A\u65B9\u663E\u793A\u300C\u7528\u65F6 1\u520634\u79D2\u300D\uFF0C\u70B9\u51FB\u53EF\u6298\u53E0\u6216\u5C55\u5F00\u672C\u8F6E\u8FC7\u7A0B\u6B65\u9AA4\u3002",
   "set.defaultExpandGroups": "\u8FC7\u7A0B\u6B65\u9AA4\u9ED8\u8BA4\u5C55\u5F00",
@@ -1843,12 +2142,20 @@ var EN = {
   "view.imageAlt": "Image sent by user",
   "view.imageOpen": "Open image preview",
   "view.imageClose": "Close image preview",
-  "view.railHint": "Hover to show task tick marks",
   "view.fileChip": "File",
   "view.unknown": "Unsupported content ({kind})",
   "view.questionReply": "Answered question",
   "view.turnSuffix": " \xB7 {n} tool calls",
   "view.thinkingBody": "(No further details)",
+  "rail.aria": "Document tick rail: hover to preview, click or drag to jump, arrow keys to scroll",
+  "rail.user": "Your message",
+  "rail.turn": "Turn info",
+  "rail.step": "Process step",
+  "rail.answer": "Answer",
+  "rail.note": "Note",
+  "rail.running": "In progress",
+  "rail.jump": "Jump here",
+  "rail.turnN": "Turn {n}",
   "set.nav": "Codex Output",
   "set.title": "Codex Output Styles",
   "set.subtitle": "Switch between the native DSH / DSHM process view and a Codex-style prose-first streaming view, and tune each style separately. Settings stay in this browser and apply immediately.",
@@ -1870,8 +2177,8 @@ var EN = {
   "set.userBubble": "User message bubble",
   "set.userBubble.blue": "Soft blue",
   "set.userBubble.neutral": "Neutral",
-  "set.showRail": "Show left tick rail",
-  "set.showRailHint": "Turn off to hide the short lines and progress marker, giving tables and long text more horizontal room.",
+  "set.showRail": "Always show the left tick rail",
+  "set.showRailHint": "Hidden by default: hover the left edge of the transcript to reveal it temporarily, preview turns and answers, and click, drag or use arrow keys to jump. Turn on to keep it visible at all times, using a little horizontal space.",
   "set.showTurnMeta": 'Show "Took \u2026" and process folding',
   "set.showTurnMetaHint": `Show a "Took 1m 34s" row above each answer; click it to fold or unfold this turn's process steps.`,
   "set.defaultExpandGroups": "Expand process steps by default",
@@ -2000,6 +2307,12 @@ function truncate(text, max) {
 function firstLine(text, max = 96) {
   const line = String(text || "").split(/\r?\n/).map((part) => part.trim()).find((part) => part !== "") || "";
   return truncate(line, max);
+}
+function previewSnippet(input, max = 92) {
+  let text = typeof input === "string" ? input : "";
+  text = text.replace(/```[\s\S]*?```/g, " ").replace(/`([^`\n]*)`/g, "$1").replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/^\s{0,3}#{1,6}\s+/gm, "").replace(/^\s{0,3}>\s?/gm, "").replace(/(\*\*|__)(.*?)\1/g, "$2").replace(/^\s*[-*+]\s+/gm, "").replace(/\s+/g, " ").trim();
+  if (text.length > max) text = `${text.slice(0, max - 1)}\u2026`;
+  return text;
 }
 function makeMarkdownLabels(lang) {
   return normalizeLang(lang) === "en" ? { code: { copyLabel: "Copy", copiedLabel: "Copied" }, footnotes: "Footnotes" } : { code: { copyLabel: "\u590D\u5236", copiedLabel: "\u5DF2\u590D\u5236" }, footnotes: "\u811A\u6CE8" };
@@ -2226,7 +2539,15 @@ var GroupRow = memo(function GroupRow2({
   const members = Array.isArray(group.members) ? group.members : EMPTY_ARRAY;
   return h2(
     "div",
-    { className: "dsx-row dsx-step", "data-open": open ? "true" : "false", "data-live": live ? "true" : "false", "data-group-key": groupKey },
+    {
+      className: "dsx-row dsx-step",
+      "data-open": open ? "true" : "false",
+      "data-live": live ? "true" : "false",
+      "data-group-key": groupKey,
+      "data-rail-kind": "step",
+      "data-preview-title": t("rail.step"),
+      "data-preview-text": previewSnippet(info.detail ? `${info.label} \xB7 ${info.detail}` : info.label)
+    },
     h2(
       "button",
       {
@@ -2415,7 +2736,13 @@ var UserRow = memo(function UserRow2({ node, t, loadImage, steering, pending }) 
   if (text === "" && images.length === 0 && files.length === 0) return null;
   return h2(
     "div",
-    { className: "dsx-row dsx-row-user" },
+    {
+      className: "dsx-row dsx-row-user",
+      "data-rail-kind": "user",
+      "data-rail-major": steering || pending ? void 0 : "true",
+      "data-preview-title": steering ? t("view.steering") : t("rail.user"),
+      "data-preview-text": previewSnippet(text || t("rail.user"))
+    },
     steering ? h2("div", { className: "dsx-user-meta" }, h2("span", { className: "dsx-steer-dot" }), t("view.steering")) : null,
     h2(
       "div",
@@ -2453,10 +2780,15 @@ var AssistantRow = memo(function AssistantRow2({ node, groupPart, lang, t, prefs
   }
   const images = imageAttachments(blocks);
   if (texts.length === 0 && images.length === 0) return null;
+  const markdown = texts.length > 0 ? railMarkdownExcerpt(texts.join("\n\n")) : "";
   return h2(
     "div",
     {
       className: "dsx-row dsx-answer",
+      "data-rail-kind": "answer",
+      "data-preview-title": t("rail.answer"),
+      "data-preview-text": previewSnippet(texts.join(" ") || t("rail.answer")),
+      "data-preview-md": markdown || void 0,
       "data-streaming": streaming && texts.length > 0 ? "true" : void 0,
       "data-interrupted": interrupted ? "true" : void 0,
       "data-interrupted-label": interrupted ? t("view.interrupted") : void 0
@@ -2496,7 +2828,12 @@ var TurnProcessRow = memo(function TurnProcessRow2({ node, lang, t, collapsed, o
   const title = toolCalls > 0 ? `${label}${t("view.turnSuffix", { n: toolCalls })}` : label;
   return h2(
     "div",
-    { className: "dsx-row dsx-turn-meta-row" },
+    {
+      className: "dsx-row dsx-turn-meta-row",
+      "data-rail-kind": "meta",
+      "data-preview-title": t("rail.turn"),
+      "data-preview-text": previewSnippet(title)
+    },
     h2(
       "button",
       {
@@ -2551,7 +2888,13 @@ var ErrorCard = memo(function ErrorCard2({ node, t }) {
   if (body === "" && code === "INTERRUPTED") body = t("view.errorInterruptedDetail");
   return h2(
     "div",
-    { className: "dsx-row dsx-error", role: "alert" },
+    {
+      className: "dsx-row dsx-error",
+      role: "alert",
+      "data-rail-kind": "note",
+      "data-preview-title": t("rail.note"),
+      "data-preview-text": previewSnippet(body ? `${title} \xB7 ${body}` : title)
+    },
     h2("div", { className: "dsx-error-title" }, h2(Icon, { name: "warning", size: 15 }), h2("span", null, title)),
     body ? h2("div", { className: "dsx-error-body" }, body) : null
   );
@@ -2559,9 +2902,15 @@ var ErrorCard = memo(function ErrorCard2({ node, t }) {
 var QuestionReplyRow = memo(function QuestionReplyRow2({ node, lang, t }) {
   const items = formatQuestionReply(node.data, lang);
   if (items.length === 0) return null;
+  const summary = items.map((item) => item.question ? `${item.question} ${item.answer}` : item.answer).join(" \xB7 ");
   return h2(
     "div",
-    { className: "dsx-row dsx-row-user" },
+    {
+      className: "dsx-row dsx-row-user",
+      "data-rail-kind": "user",
+      "data-preview-title": t("view.questionReply"),
+      "data-preview-text": previewSnippet(summary)
+    },
     h2(
       "div",
       { className: "dsx-question-reply" },
@@ -2654,7 +3003,7 @@ var NodeRow = memo(function NodeRow2({
   }
 });
 function useCodexScroll(viewRef, sessionId) {
-  const [state, setState] = useState({ following: true, progress: 0, scrollportH: 0, railH: 0 });
+  const [state, setState] = useState({ following: true, progress: 0, scrollportH: 0, railH: 0, maxScroll: 0 });
   const followRef = useRef(true);
   const scrollportRef = useRef(null);
   useEffect(() => {
@@ -2675,8 +3024,12 @@ function useCodexScroll(viewRef, sessionId) {
       const hgt = scrollport.clientHeight;
       const flowEl = root.querySelector(".dsx-flow");
       const contentH = flowEl ? flowEl.offsetHeight + 24 : 0;
-      const railH = Math.max(120, Math.min(hgt, contentH));
-      setState((prev) => prev.following === following && prev.progress === progress && prev.scrollportH === hgt && prev.railH === railH ? prev : { following, progress, scrollportH: hgt, railH });
+      const style = typeof getComputedStyle === "function" ? getComputedStyle(scrollport) : null;
+      const composerH = style ? Math.max(0, parseFloat(style.getPropertyValue("--dsh-composer-height")) || 0) : 0;
+      const availableH = Math.max(120, hgt - composerH - 20);
+      const railH = Math.max(120, Math.min(availableH, contentH));
+      const maxScroll = Math.max(0, Math.round(scrollport.scrollHeight - scrollport.clientHeight));
+      setState((prev) => prev.following === following && prev.progress === progress && prev.scrollportH === hgt && prev.railH === railH && prev.maxScroll === maxScroll ? prev : { following, progress, scrollportH: hgt, railH, maxScroll });
     };
     const schedule = () => {
       if (raf || disposed) return;
@@ -2705,7 +3058,10 @@ function useCodexScroll(viewRef, sessionId) {
       stick();
       schedule();
     }) : null;
-    if (mo) mo.observe(root, { childList: true, subtree: true, characterData: true });
+    if (mo) {
+      mo.observe(root, { childList: true, subtree: true, characterData: true });
+      mo.observe(scrollport, { attributes: true, attributeFilter: ["style"] });
+    }
     const onLoad = () => {
       stick();
       schedule();
@@ -2724,6 +3080,23 @@ function useCodexScroll(viewRef, sessionId) {
       if (mo) mo.disconnect();
     };
   }, [viewRef, sessionId]);
+  const scrollToTop = useCallback((top, smooth) => {
+    const sp = scrollportRef.current;
+    if (!sp) return;
+    const max = Math.max(0, sp.scrollHeight - sp.clientHeight);
+    const target = Math.min(max, Math.max(0, Math.round(typeof top === "number" && Number.isFinite(top) ? top : 0)));
+    try {
+      sp.scrollTo({ top: target, behavior: smooth ? "smooth" : "auto" });
+    } catch {
+      sp.scrollTop = target;
+    }
+  }, []);
+  const scrollToRatio = useCallback((ratio, smooth) => {
+    const sp = scrollportRef.current;
+    if (!sp) return;
+    const max = Math.max(0, sp.scrollHeight - sp.clientHeight);
+    scrollToTop(clampRatio(ratio) * max, smooth);
+  }, [scrollToTop]);
   const scrollToBottom = useCallback((smooth) => {
     const sp = scrollportRef.current;
     if (!sp) return;
@@ -2735,7 +3108,16 @@ function useCodexScroll(viewRef, sessionId) {
     }
     setState((prev) => prev.following ? prev : { ...prev, following: true });
   }, []);
-  return { following: state.following, progress: state.progress, scrollportH: state.scrollportH, railH: state.railH, scrollToBottom };
+  return {
+    following: state.following,
+    progress: state.progress,
+    scrollportH: state.scrollportH,
+    railH: state.railH,
+    maxScroll: state.maxScroll,
+    scrollToTop,
+    scrollToRatio,
+    scrollToBottom
+  };
 }
 function useNowTicking(active) {
   const [now, setNow] = useState(() => Date.now());
@@ -2752,7 +3134,14 @@ var RunningStatus = memo(function RunningStatus2({ startTime, lang, t }) {
   const elapsed = typeof startTime === "number" ? formatDuration(Math.max(0, now - startTime), lang) : "";
   return h2(
     "div",
-    { className: "dsx-row dsx-running", role: "status", "aria-live": "polite" },
+    {
+      className: "dsx-row dsx-running",
+      role: "status",
+      "aria-live": "polite",
+      "data-rail-kind": "running",
+      "data-preview-title": t("rail.running"),
+      "data-preview-text": `${t("view.running")}\u2026${elapsed ? ` ${t("view.elapsed", { time: elapsed })}` : ""}`
+    },
     h2("span", { className: "dsx-spinner" }),
     h2("span", { className: "dsx-running-label" }, `${t("view.running")}\u2026`),
     elapsed ? h2("span", { className: "dsx-running-time" }, t("view.elapsed", { time: elapsed })) : null
@@ -2762,7 +3151,12 @@ var PendingBubble = memo(function PendingBubble2({ text, images, t, steering }) 
   if (!text && (!images || images.length === 0)) return null;
   return h2(
     "div",
-    { className: "dsx-row dsx-row-user" },
+    {
+      className: "dsx-row dsx-row-user",
+      "data-rail-kind": "user",
+      "data-preview-title": steering ? t("view.steering") : t("rail.user"),
+      "data-preview-text": previewSnippet(text || t("rail.user"))
+    },
     steering ? h2("div", { className: "dsx-user-meta" }, h2("span", { className: "dsx-steer-dot" }), t("view.steering")) : null,
     h2(
       "div",
@@ -2772,6 +3166,366 @@ var PendingBubble = memo(function PendingBubble2({ text, images, t, steering }) 
     )
   );
 });
+function railAnchorTitle(row, label) {
+  if (!row) return label("rail.jump");
+  const base = row.title || label("rail.jump");
+  return row.turn > 0 ? `${label("rail.turnN", { n: row.turn })} \xB7 ${base}` : base;
+}
+var RAIL_PREVIEW_DELEGATE = Object.freeze({
+  openFile() {
+  },
+  openExternalLink() {
+  }
+});
+var RAIL_TIP_WIDTH = 340;
+function measureRailAnchors(root, scrollport) {
+  const flow = root.querySelector(".dsx-flow");
+  if (!flow) return EMPTY_ARRAY;
+  const spRect = scrollport.getBoundingClientRect();
+  const max = Math.max(1, scrollport.scrollHeight - scrollport.clientHeight);
+  const st = scrollport.scrollTop;
+  const list = [];
+  let turn = 0;
+  let index = 0;
+  for (const el of flow.children) {
+    const kind = typeof el.getAttribute === "function" ? el.getAttribute("data-rail-kind") : null;
+    if (!kind) continue;
+    const major = el.getAttribute("data-rail-major") === "true";
+    const isPrompt = kind === "user" && major;
+    if (isPrompt) turn += 1;
+    const rect = el.getBoundingClientRect();
+    const top = Math.max(0, Math.round(rect.top - spRect.top + st));
+    const targetTop = Math.max(0, Math.min(max, top - 14));
+    list.push({
+      key: `${index}:${kind}`,
+      kind,
+      major,
+      isPrompt,
+      turn,
+      top,
+      ratio: Math.round(clampRatio(targetTop / max) * 1e3) / 1e3,
+      title: el.getAttribute("data-preview-title") || "",
+      text: el.getAttribute("data-preview-text") || "",
+      md: el.getAttribute("data-preview-md") || ""
+    });
+    index += 1;
+  }
+  return dedupeRailMajors(list);
+}
+var Rail = memo(function Rail2({ viewRef, sessionId, showRail, progress, railH, maxScroll, t, labels, scrollToTop, scrollToRatio }) {
+  const railRef = useRef(null);
+  const tipRef = useRef(null);
+  const anchorsRef = useRef(EMPTY_ARRAY);
+  const [anchors, setAnchors] = useState(EMPTY_ARRAY);
+  const [hover, setHover] = useState(null);
+  const [dragging, setDragging] = useState(false);
+  const [tipH, setTipH] = useState(0);
+  const dragRef = useRef(null);
+  const keyRatioRef = useRef(null);
+  const engagedRef = useRef(showRail === true);
+  const [engaged, setEngaged] = useState(showRail === true);
+  const maxScrollRef = useRef(maxScroll);
+  maxScrollRef.current = maxScroll;
+  const progressRef = useRef(progress);
+  progressRef.current = progress;
+  useEffect(() => {
+    if (showRail === true && !engagedRef.current) {
+      engagedRef.current = true;
+      setEngaged(true);
+    }
+  }, [showRail]);
+  const refreshAnchors = useCallback(() => {
+    const root = viewRef.current;
+    const scrollport = root && typeof root.closest === "function" ? root.closest("[data-conversation-scroll]") : null;
+    if (!root || !scrollport) return;
+    const list = measureRailAnchors(root, scrollport);
+    if (!sameRailAnchors(anchorsRef.current, list)) {
+      anchorsRef.current = list;
+      setAnchors(list);
+    }
+  }, [viewRef]);
+  useEffect(() => {
+    if (!engaged) return void 0;
+    const root = viewRef.current;
+    const scrollport = root && typeof root.closest === "function" ? root.closest("[data-conversation-scroll]") : null;
+    if (!root || !scrollport) return void 0;
+    let disposed = false;
+    let timer = 0;
+    const schedule = () => {
+      if (timer || disposed) return;
+      timer = window.setTimeout(() => {
+        timer = 0;
+        if (!disposed) refreshAnchors();
+      }, 60);
+    };
+    refreshAnchors();
+    const ro = typeof ResizeObserver !== "undefined" ? new ResizeObserver(schedule) : null;
+    const flow = root.querySelector(".dsx-flow");
+    if (ro && flow) ro.observe(flow);
+    const mo = typeof MutationObserver !== "undefined" ? new MutationObserver(schedule) : null;
+    if (mo) {
+      mo.observe(root, {
+        childList: true,
+        subtree: true,
+        characterData: true,
+        attributes: true,
+        attributeFilter: ["data-preview-text", "data-preview-title", "data-preview-md", "data-rail-kind", "data-rail-major"]
+      });
+    }
+    return () => {
+      disposed = true;
+      if (timer) window.clearTimeout(timer);
+      if (ro) ro.disconnect();
+      if (mo) mo.disconnect();
+    };
+  }, [engaged, viewRef, sessionId, railH, refreshAnchors]);
+  const hoverAt = useCallback((clientY) => {
+    const rail = railRef.current;
+    if (!rail) return null;
+    const rect = rail.getBoundingClientRect();
+    if (rect.height <= 0) return null;
+    const y = Math.min(rect.height, Math.max(0, clientY - rect.top));
+    const raw = y / rect.height;
+    const snapped = snapRailRatio(anchorsRef.current, raw, 0.022);
+    const ratio = snapped.ratio;
+    const max = Math.max(0, maxScrollRef.current || 0);
+    const targetTop = snapped.anchor ? Math.max(0, Math.min(max, snapped.anchor.top - 14)) : Math.round(ratio * max);
+    return {
+      ratio,
+      y: Math.round(ratio * rect.height),
+      targetTop,
+      anchorKey: snapped.anchor ? snapped.anchor.key : null,
+      snapped: snapped.anchor !== null,
+      clientY: Math.round(clientY),
+      railRight: rect.right
+    };
+  }, []);
+  const applyHover = useCallback((next) => {
+    setHover((prev) => {
+      if (next === null) return prev === null ? prev : null;
+      if (prev && prev.ratio === next.ratio && prev.targetTop === next.targetTop && prev.y === next.y && prev.clientY === next.clientY && prev.anchorKey === next.anchorKey && prev.railRight === next.railRight) return prev;
+      return next;
+    });
+  }, []);
+  const showRatio = useCallback((ratio, clientY) => {
+    const rail = railRef.current;
+    if (!rail) return;
+    const rect = rail.getBoundingClientRect();
+    if (rect.height <= 0) return;
+    const next = hoverAt(clientY ?? rect.top + clampRatio(ratio) * rect.height);
+    if (next) applyHover(next);
+  }, [hoverAt, applyHover]);
+  const onPointerDown = useCallback((event) => {
+    if (event.pointerType === "mouse" && event.button !== 0) return;
+    dragRef.current = { startY: event.clientY, moved: false, pointerId: event.pointerId };
+    try {
+      event.currentTarget.setPointerCapture(event.pointerId);
+    } catch {
+    }
+    event.preventDefault();
+    setDragging(true);
+    const next = hoverAt(event.clientY);
+    if (next) applyHover(next);
+  }, [hoverAt, applyHover]);
+  const onPointerMove = useCallback((event) => {
+    const next = hoverAt(event.clientY);
+    if (!next) return;
+    const drag = dragRef.current;
+    if (drag) {
+      if (!drag.moved && Math.abs(event.clientY - drag.startY) > 4) drag.moved = true;
+      if (drag.moved) scrollToTop(next.targetTop, false);
+    }
+    applyHover(next);
+  }, [hoverAt, applyHover, scrollToTop]);
+  const onPointerUp = useCallback((event) => {
+    const drag = dragRef.current;
+    dragRef.current = null;
+    setDragging(false);
+    try {
+      event.currentTarget.releasePointerCapture(event.pointerId);
+    } catch {
+    }
+    if (!drag) return;
+    const next = hoverAt(event.clientY);
+    if (next) {
+      applyHover(next);
+      if (!drag.moved) scrollToTop(next.targetTop, true);
+    }
+  }, [hoverAt, applyHover, scrollToTop]);
+  const onPointerCancel = useCallback(() => {
+    dragRef.current = null;
+    setDragging(false);
+  }, []);
+  const onPointerLeave = useCallback(() => {
+    if (dragRef.current) return;
+    applyHover(null);
+  }, [applyHover]);
+  const jumpToRatio = useCallback((ratio, smooth) => {
+    const r = clampRatio(ratio);
+    scrollToRatio(r, smooth);
+    showRatio(r);
+  }, [scrollToRatio, showRatio]);
+  const onPointerEnter = useCallback((event) => {
+    if (!engagedRef.current) {
+      engagedRef.current = true;
+      setEngaged(true);
+      refreshAnchors();
+    }
+    const next = hoverAt(event.clientY);
+    if (next) applyHover(next);
+  }, [refreshAnchors, hoverAt, applyHover]);
+  const onFocus = useCallback((event) => {
+    keyRatioRef.current = progressRef.current;
+    if (dragRef.current) return;
+    if (!engagedRef.current) {
+      engagedRef.current = true;
+      setEngaged(true);
+      refreshAnchors();
+    }
+    showRatio(progressRef.current);
+  }, [refreshAnchors, showRatio]);
+  const onBlur = useCallback(() => {
+    keyRatioRef.current = null;
+    if (!dragRef.current) applyHover(null);
+  }, [applyHover]);
+  const onKeyDown = useCallback((event) => {
+    const key = event.key;
+    if (key === "Escape") {
+      keyRatioRef.current = progressRef.current;
+      applyHover(null);
+      return;
+    }
+    const base = keyRatioRef.current ?? progressRef.current;
+    let next = null;
+    if (key === "ArrowUp" || key === "ArrowLeft") next = base - 0.05;
+    else if (key === "ArrowDown" || key === "ArrowRight") next = base + 0.05;
+    else if (key === "PageUp") next = base - 0.2;
+    else if (key === "PageDown") next = base + 0.2;
+    else if (key === "Home") next = 0;
+    else if (key === "End") next = 1;
+    if (next === null) return;
+    event.preventDefault();
+    const clamped = clampRatio(next);
+    keyRatioRef.current = clamped;
+    jumpToRatio(clamped, true);
+  }, [jumpToRatio, applyHover]);
+  const majors = useMemo(() => anchors.filter((anchor) => anchor.major), [anchors]);
+  const valuePct = formatRailPercent(progress);
+  const currentAnchor = pickRailPreview(anchors, clampRatio(progress) * Math.max(0, maxScroll) + 28);
+  const valueText = currentAnchor ? `${valuePct} \xB7 ${railAnchorTitle(currentAnchor, t)}` : valuePct;
+  const hoverRow = hover ? hover.anchorKey && anchors.find((anchor) => anchor.key === hover.anchorKey) || pickRailPreview(anchors, hover.ratio * Math.max(0, maxScroll) + 28) : null;
+  const card = hover ? pickRailCard(anchors, hoverRow) : null;
+  const cardTitle = card ? card.prompt || t("rail.jump") : t("rail.jump");
+  const cardLead = card ? card.lead || "" : "";
+  const cardMarkdown = card ? card.markdown || "" : "";
+  const cardPct = hover ? formatRailPercent(hover.ratio) : "";
+  const showLead = cardLead !== "" && cardLead !== cardTitle;
+  useLayoutEffect(() => {
+    if (!hover) return;
+    const el = tipRef.current;
+    const measured = el ? Math.ceil(el.getBoundingClientRect().height) : 0;
+    if (measured > 0 && measured !== tipH) setTipH(measured);
+  });
+  const portalHost = viewRef.current || (typeof document !== "undefined" ? document.body : null);
+  const tip = hover && portalHost ? (0, import_react_dom.createPortal)(
+    h2(
+      "div",
+      {
+        ref: tipRef,
+        className: "dsx-rail-tip",
+        role: "tooltip",
+        style: { left: `${tipLeftOf(hover)}px`, top: `${tipTopOf(hover, tipH)}px` }
+      },
+      h2(
+        "div",
+        { className: "dsx-rail-tip-head" },
+        h2("span", { className: "dsx-rail-tip-title" }, cardTitle),
+        h2(
+          "span",
+          { className: "dsx-rail-tip-tools" },
+          h2("span", { className: "dsx-rail-tip-pct" }, cardPct),
+          h2("span", { className: "dsx-rail-tip-mark" }, h2(Icon, { name: "bookmark", size: 14 }))
+        )
+      ),
+      cardMarkdown ? h2(
+        React2.Fragment,
+        null,
+        showLead ? h2("div", { className: "dsx-rail-tip-lead" }, cardLead) : null,
+        h2(
+          "div",
+          { className: "dsx-rail-tip-doc" },
+          h2(
+            "div",
+            { className: "dsx-rail-tip-doc-inner dsx-md" },
+            h2(
+              import_dsh_client_ui_primitives.MarkdownDelegateProvider,
+              { delegate: RAIL_PREVIEW_DELEGATE },
+              h2(import_dsh_client_ui_primitives.MarkdownText, { text: cardMarkdown, labels })
+            )
+          )
+        )
+      ) : showLead ? h2("div", { className: "dsx-rail-tip-text" }, cardLead) : null
+    ),
+    portalHost
+  ) : null;
+  return h2(
+    React2.Fragment,
+    null,
+    h2(
+      "div",
+      {
+        className: "dsx-rail",
+        "data-hover": hover ? "true" : void 0,
+        "data-dragging": dragging ? "true" : void 0
+      },
+      h2(
+        "div",
+        {
+          className: "dsx-rail-inner",
+          ref: railRef,
+          role: "slider",
+          tabIndex: 0,
+          "aria-label": t("rail.aria"),
+          "aria-orientation": "vertical",
+          "aria-valuemin": 0,
+          "aria-valuemax": 100,
+          "aria-valuenow": Math.round(clampRatio(progress) * 100),
+          "aria-valuetext": valueText,
+          onPointerEnter,
+          onPointerDown,
+          onPointerMove,
+          onPointerUp,
+          onPointerCancel,
+          onLostPointerCapture: onPointerCancel,
+          onPointerLeave,
+          onFocus,
+          onBlur,
+          onKeyDown
+        },
+        hover ? h2("div", { className: "dsx-rail-glow", style: { top: `${hover.y}px` } }) : null,
+        majors.map((anchor) => h2("div", {
+          key: `major:${anchor.key}`,
+          className: "dsx-rail-major",
+          "data-active": hover && hover.anchorKey === anchor.key ? "true" : void 0,
+          style: { top: `${(clampRatio(anchor.ratio) * 100).toFixed(2)}%` }
+        })),
+        hover ? h2("div", { className: "dsx-rail-hover-tick", style: { top: `${hover.y}px` } }) : null,
+        h2("div", { className: "dsx-rail-marker" })
+      )
+    ),
+    tip
+  );
+});
+function tipLeftOf(hover) {
+  const width = typeof window !== "undefined" ? window.innerWidth : 1280;
+  return Math.max(8, Math.min(Math.max(8, width - RAIL_TIP_WIDTH - 12), (hover.railRight || 0) + 12));
+}
+function tipTopOf(hover, tipHeight) {
+  const height = typeof window !== "undefined" ? window.innerHeight : 800;
+  const cardH = tipHeight > 0 ? tipHeight : 128;
+  const centered = (hover.clientY || 0) - cardH / 2;
+  return Math.round(Math.max(8, Math.min(Math.max(8, height - cardH - 10), centered)));
+}
 var EMPTY_CHAT = {
   order: [],
   nodes: null,
@@ -2939,13 +3693,18 @@ function createCodexView() {
       h2(
         "div",
         { className: "dsx-frame" },
-        h2("div", {
-          className: "dsx-rail",
-          "aria-hidden": codexPrefs.showRail ? "true" : void 0,
-          "data-hint": t("view.railHint"),
-          title: t("view.railHint"),
-          tabIndex: codexPrefs.showRail ? -1 : 0
-        }, h2("div", { className: "dsx-rail-inner" }, h2("div", { className: "dsx-rail-marker" }))),
+        h2(Rail, {
+          viewRef,
+          sessionId,
+          showRail: codexPrefs.showRail,
+          progress: scroll.progress,
+          railH: scroll.railH,
+          maxScroll: scroll.maxScroll,
+          t,
+          labels,
+          scrollToTop: scroll.scrollToTop,
+          scrollToRatio: scroll.scrollToRatio
+        }),
         h2(
           "div",
           { className: "dsx-column" },
@@ -3507,7 +4266,7 @@ function createSettingsSection({ prefsStore, getLang, version }) {
 var name = "dsh-codex-output";
 var inject = ["slots", "locale"];
 var NS = "codex-output";
-var PLUGIN_VERSION = "0.1.5";
+var PLUGIN_VERSION = "0.2.0";
 var LOCALE_DICTS = {
   zh: {
     "view.tab": "Codex",

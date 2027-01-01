@@ -20,11 +20,11 @@
       "url": "https://github.com/JINLUOSHIJIN/dsh-CodexOutput",
       "category": "display",
       "description": {
-        "zh": "DeepSeek Harness（DSH / DSHM）可切换的会话输出样式：保留原版过程时间线，或切换到 Codex 风格的正文优先流式文档视图。过程步骤折叠为带计数的摘要行（已运行 2 条命令 / 已读取 6 个文件…），正文使用干净的文档排版；两套样式均可调整（字体、字号、宽度、行距密度、气泡、思考内容、流式方式、打字机速度等）。会话标题栏提供「原版 / Codex」快捷切换，并附带独立设置页。支持 DSH 0.3.0-rc.1 至 0.3.x 与 0.4.0-rc.1 至 0.4.x（含 0.4.1-alpha.1 及后续正式版）。纯展示插件：不注册工具、不接触凭据、不修改会话。",
-        "en": "Switchable conversation output styles for DeepSeek Harness: keep the native DSH/DSHM process view or switch to a Codex-style prose-first streaming view. Process steps fold into summary rows with counts, answers use clean document typography, and both styles are customizable (typography, width, density, bubbles, reasoning, streaming mode, typewriter speed and more). Quick switch in the session header and a dedicated settings page. Supports DSH 0.3.0-rc.1 through 0.3.x and 0.4.0-rc.1 through 0.4.x (including 0.4.1-alpha.1 and later stable releases). Display-only plugin: no tools, no credentials, no session changes."
+        "zh": "DeepSeek Harness（DSH / DSHM）可切换的会话输出样式：保留原版过程时间线，或切换到 Codex 风格的正文优先流式文档视图。过程步骤折叠为带计数的摘要行（已运行 2 条命令 / 已读取 6 个文件…），正文使用干净的文档排版；两套样式均可调整（字体、字号、宽度、行距密度、气泡、思考内容、流式方式、打字机速度等）。左侧紧凑刻度轨支持悬停预览卡片（提问、回答摘要与正文摘录，流式输出时实时更新）、磁吸主刻度、点击/拖动跳转与键盘导航。会话标题栏提供「原版 / Codex」快捷切换，并附带独立设置页。支持 DSH 0.3.0-rc.1 至 0.3.x 与 0.4.0-rc.1 至 0.4.x（含 0.4.1-alpha.1 及后续正式版）。纯展示插件：不注册工具、不接触凭据、不修改会话。",
+        "en": "Switchable conversation output styles for DeepSeek Harness: keep the native DSH/DSHM process view or switch to a Codex-style prose-first streaming view. Process steps fold into summary rows with counts, answers use clean document typography, and both styles are customizable (typography, width, density, bubbles, reasoning, streaming mode, typewriter speed and more). The compact left tick rail offers a Codex-style hover preview card (prompt, answer summary and live Markdown excerpt), snapping major ticks, click/drag jumps and keyboard navigation. Quick switch in the session header and a dedicated settings page. Supports DSH 0.3.0-rc.1 through 0.3.x and 0.4.0-rc.1 through 0.4.x (including 0.4.1-alpha.1 and later stable releases). Display-only plugin: no tools, no credentials, no session changes."
       },
       "npm": null,
-      "version": "0.1.0",
+      "version": "0.2.0",
       "install": "dsh plugin --profile web add github:JINLUOSHIJIN/dsh-CodexOutput",
       "added": "2027-01-01",
       "icon": "https://raw.githubusercontent.com/JINLUOSHIJIN/dsh-CodexOutput/main/assets/icon-180.png"
