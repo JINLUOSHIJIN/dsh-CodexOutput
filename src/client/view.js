@@ -181,6 +181,7 @@ export function useSmoothText(text, streaming, mode, cps) {
 function AttachmentImage({ attachment, loadImage, alt, title, t }) {
   const [src, setSrc] = useState(null)
   const [failed, setFailed] = useState(false)
+  const [expanded, setExpanded] = useState(false)
   const id = attachment && (attachment.id || attachment.path || attachment.name) || ''
   useEffect(() => {
     let alive = true
@@ -197,7 +198,31 @@ function AttachmentImage({ attachment, loadImage, alt, title, t }) {
   }, [id, loadImage])
   if (failed) return h('span', { className: 'dsx-attach-ph', title: title || '' }, h(Icon, { name: 'image', size: 13 }), t('view.imageFailed'))
   if (!src) return h('span', { className: 'dsx-attach-ph' }, h(Icon, { name: 'image', size: 13 }), t('view.imageLoading'))
-  return h('img', { className: 'dsx-attach-img', src, alt: alt || t('view.imageAlt'), loading: 'lazy' })
+  const label = alt || t('view.imageAlt')
+  return h(
+    React.Fragment,
+    null,
+    h(
+      'button',
+      {
+        type: 'button',
+        className: 'dsx-image-button',
+        title: title || t('view.imageOpen'),
+        'aria-label': t('view.imageOpen'),
+        'aria-expanded': expanded,
+        onClick: () => setExpanded(true),
+      },
+      h('img', { className: 'dsx-attach-img', src, alt: label, loading: 'lazy' }),
+    ),
+    expanded
+      ? h(
+        'div',
+        { className: 'dsx-image-lightbox', role: 'dialog', 'aria-modal': 'true', 'aria-label': label, onClick: () => setExpanded(false) },
+        h('button', { type: 'button', className: 'dsx-image-close', 'aria-label': t('view.imageClose'), onClick: event => { event.stopPropagation(); setExpanded(false) } }, '×'),
+        h('img', { className: 'dsx-image-large', src, alt: label, onClick: event => event.stopPropagation() }),
+      )
+      : null,
+  )
 }
 
 // ---------------------------------------------------------------------------

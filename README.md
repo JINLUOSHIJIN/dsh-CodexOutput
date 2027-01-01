@@ -56,7 +56,7 @@ dsh plugin --profile web add github:JINLUOSHIJIN/dsh-CodexOutput
 From a packed tarball (GitHub Release asset):
 
 ```sh
-dsh plugin --profile web add ./dsh-codex-output-0.1.0.tgz
+dsh plugin --profile web add ./dsh-codex-output-0.1.2.tgz
 ```
 
 Restart the DSH Web host (or reload the profile) after installing, then refresh the page.

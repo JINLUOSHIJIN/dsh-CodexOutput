@@ -111,7 +111,9 @@ html[data-dsx-orig-*] [data-conversation-content]:has([data-slot="conversation.v
 ### 2.8 样式隔离与主题
 
 - 所有自有 UI 都带 `.dsx-` 前缀类名，不使用宿主 CSS Module 的哈希类名；仅有的宿主类匹配是 `[class*="_markdown"]`（`MarkdownText` 内部根节点），并通过更高特异性的 `.dsx-md` 后代选择器覆盖排版。
-- 颜色一律使用 `--dsw-alias-*` 设计令牌并提供十六进制回退值，因此自动适配 DSH 的浅色 / 深色主题与第三方换肤。
+- 颜色优先使用 Web DSH 实际提供的 `--dsw-alias-*`、`--dsw-radius-*` 和字体令牌，并兼容 `dafy-whale-theme` 常见的 `--dafy-whale-*` / `--whale-*` 文本、背景、边框、强调色和等宽字体变量，最后提供十六进制回退值。因此切换主题时不会遗留上一套主题的颜色。
+- 所有交互控件提供可见焦点环，代码块使用细滚动条与双空格制表位，系统开启「减少动态效果」时会停用流式装饰动画。
+- 图片附件保持原始比例，点击后使用独立遮罩预览，支持关闭按钮和窄屏尺寸限制，避免主题或宿主图片规则造成裁切。
 - 样式由客户端运行时创建的 `<style id="dsh-codex-output-style" data-plugin="dsh-codex-output">` 注入，插件卸载时随 effect disposer 移除。
 
 ## 3. 兼容性策略（DSH 0.3.0-rc.1 ~ 0.3.x / 0.4.0-rc.1 ~ 0.4.x）
