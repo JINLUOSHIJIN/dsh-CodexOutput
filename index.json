@@ -28,8 +28,8 @@
         "zh": "Codex 流式输出"
       },
       "description": {
-        "en": "Switchable conversation output styles for DeepSeek Harness: keep the native DSH/DSHM process view or switch to a Codex-style prose-first streaming view. Process steps fold into summary rows with counts, answers use clean document typography, and both styles are customizable (typography, width, density, bubbles, reasoning, streaming mode, typewriter speed and more). The compact left tick rail offers a Codex-style hover preview card (prompt, answer summary and live Markdown excerpt), snapping major ticks, click/drag jumps and keyboard navigation. Quick switch in the session header and a dedicated settings page. Supports DSH 0.3.0-rc.1 through 0.3.x and 0.4.0-rc.1 through 0.4.x (including 0.4.1-alpha.1 and later stable releases). Display-only plugin: no tools, no credentials, no session changes.",
-        "zh": "DeepSeek Harness（DSH / DSHM）可切换的会话输出样式：保留原版过程时间线，或切换到 Codex 风格的正文优先流式文档视图。过程步骤折叠为带计数的摘要行（已运行 2 条命令 / 已读取 6 个文件…），正文使用干净的文档排版；两套样式均可调整（字体、字号、宽度、行距密度、气泡、思考内容、流式方式、打字机速度等）。左侧紧凑刻度轨支持悬停预览卡片（提问、回答摘要与正文摘录，流式输出时实时更新）、磁吸主刻度、点击/拖动跳转与键盘导航。会话标题栏提供「原版 / Codex」快捷切换，并附带独立设置页。支持 DSH 0.3.0-rc.1 至 0.3.x 与 0.4.0-rc.1 至 0.4.x（含 0.4.1-alpha.1 及后续正式版）。纯展示插件：不注册工具、不接触凭据、不修改会话。"
+        "en": "Switchable conversation output styles for DeepSeek Harness: keep the native DSH/DSHM process view or switch to a Codex-style prose-first streaming view. Process steps fold into summary rows with counts, answers use clean document typography, and both styles are customizable (typography, width, density, bubbles, reasoning, streaming mode, typewriter speed and more). The compact tick rail sits near the sidebar and offers a Codex-style hover preview card (prompt, answer summary and live Markdown excerpt), snapping major ticks, click/drag jumps, keyboard navigation and an adjustable horizontal position (0–240px, recalculated as the sidebar or window resizes and clamped before the transcript). Quick switch in the session header and a dedicated settings page. Supports DSH 0.3.0-rc.1 through 0.3.x and 0.4.0-rc.1 through 0.4.x (including 0.4.1-alpha.1 and later stable releases). Display-only plugin: no tools, no credentials, no session changes.",
+        "zh": "DeepSeek Harness（DSH / DSHM）可切换的会话输出样式：保留原版过程时间线，或切换到 Codex 风格的正文优先流式文档视图。过程步骤折叠为带计数的摘要行（已运行 2 条命令 / 已读取 6 个文件…），正文使用干净的文档排版；两套样式均可调整（字体、字号、宽度、行距密度、气泡、思考内容、流式方式、打字机速度等）。贴近侧边栏的紧凑刻度轨支持悬停预览卡片（提问、回答摘要与正文摘录，流式输出时实时更新）、磁吸主刻度、点击/拖动跳转与键盘导航，并可调整水平位置（0–240px，随侧边栏/窗口自动重算且不遮挡正文）。会话标题栏提供「原版 / Codex」快捷切换，并附带独立设置页。支持 DSH 0.3.0-rc.1 至 0.3.x 与 0.4.0-rc.1 至 0.4.x（含 0.4.1-alpha.1 及后续正式版）。纯展示插件：不注册工具、不接触凭据、不修改会话。"
       },
       "icon": "https://raw.githubusercontent.com/JINLUOSHIJIN/dsh-CodexOutput/main/assets/icon-180.png",
       "author": "JINLUOSHIJIN",
@@ -53,6 +53,18 @@
         "sortKeys": {}
       },
       "versions": [
+        {
+          "version": "0.2.1",
+          "publishTimestamp": 1798800361,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/JINLUOSHIJIN/dsh-CodexOutput",
+            "commit": "9d5efb69d432bc1705d2a62ab4b8f72a0f9bf4f9"
+          },
+          "engines": {
+            "dsh": ">=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0"
+          }
+        },
         {
           "version": "0.2.0",
           "publishTimestamp": 1798797153,
