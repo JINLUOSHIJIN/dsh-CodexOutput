@@ -1,0 +1,71 @@
+{
+  "format": 1,
+  "title": {
+    "en": "Codex Output",
+    "zh": "Codex 流式输出"
+  },
+  "description": {
+    "en": "Switchable Original / Codex streaming output styles for DeepSeek Harness.",
+    "zh": "面向 DeepSeek Harness 的可切换「原版 / Codex 流式」输出样式插件。"
+  },
+  "metadata": {
+    "categories": {
+      "display": {
+        "title": {
+          "en": "Display & Themes",
+          "zh": "界面与显示"
+        }
+      }
+    },
+    "labels": {},
+    "sortKeys": {}
+  },
+  "plugins": [
+    {
+      "name": "dsh-codex-output",
+      "title": {
+        "en": "Codex Output",
+        "zh": "Codex 流式输出"
+      },
+      "description": {
+        "en": "Switchable conversation output styles for DeepSeek Harness: keep the native DSH/DSHM process view or switch to a Codex-style prose-first streaming view. Process steps fold into summary rows with counts, answers use clean document typography, and both styles are customizable (typography, width, density, bubbles, reasoning, streaming mode, typewriter speed and more). Quick switch in the session header and a dedicated settings page. Supports DSH 0.3.0-rc.1 through 0.3.x and 0.4.0-rc.1 through 0.4.x (including 0.4.1-alpha.1 and later stable releases). Display-only plugin: no tools, no credentials, no session changes.",
+        "zh": "DeepSeek Harness（DSH / DSHM）可切换的会话输出样式：保留原版过程时间线，或切换到 Codex 风格的正文优先流式文档视图。过程步骤折叠为带计数的摘要行（已运行 2 条命令 / 已读取 6 个文件…），正文使用干净的文档排版；两套样式均可调整（字体、字号、宽度、行距密度、气泡、思考内容、流式方式、打字机速度等）。会话标题栏提供「原版 / Codex」快捷切换，并附带独立设置页。支持 DSH 0.3.0-rc.1 至 0.3.x 与 0.4.0-rc.1 至 0.4.x（含 0.4.1-alpha.1 及后续正式版）。纯展示插件：不注册工具、不接触凭据、不修改会话。"
+      },
+      "icon": "https://raw.githubusercontent.com/JINLUOSHIJIN/dsh-CodexOutput/main/assets/icon-180.png",
+      "author": "JINLUOSHIJIN",
+      "homepage": "https://github.com/JINLUOSHIJIN/dsh-CodexOutput",
+      "repository": {
+        "url": "https://github.com/JINLUOSHIJIN/dsh-CodexOutput"
+      },
+      "metadata": {
+        "category": "display",
+        "keywords": [
+          "dsh",
+          "dsh-plugin",
+          "deepseek-harness",
+          "dshm",
+          "codex",
+          "output-style",
+          "streaming",
+          "conversation-view"
+        ],
+        "labels": [],
+        "sortKeys": {}
+      },
+      "versions": [
+        {
+          "version": "0.1.0",
+          "publishTimestamp": 1798781712,
+          "source": {
+            "type": "git",
+            "url": "https://github.com/JINLUOSHIJIN/dsh-CodexOutput",
+            "commit": "c1d129ab7d7fdbdba2bb20140a5a1da3328076b1"
+          },
+          "engines": {
+            "dsh": ">=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0"
+          }
+        }
+      ]
+    }
+  ]
+}
