@@ -18,7 +18,7 @@ export const name = 'dsh-codex-output'
 export const inject = ['slots', 'locale']
 
 const NS = 'codex-output'
-const PLUGIN_VERSION = '0.1.4'
+const PLUGIN_VERSION = '0.1.5'
 
 const LOCALE_DICTS = {
   zh: {

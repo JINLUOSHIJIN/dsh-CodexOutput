@@ -3,7 +3,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     var module = { exports: {} };
     var exports = module.exports;
-/* dsh-codex-output v0.1.4 — 浏览器端 bundle（由 src/client 构建生成，请勿直接手改）。 */
+/* dsh-codex-output v0.1.5 — 浏览器端 bundle（由 src/client 构建生成，请勿直接手改）。 */
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -717,15 +717,15 @@ var CSS_TEXT = `
 
 .dsx-frame {
   display: grid;
-  grid-template-columns: 44px minmax(0, var(--dsx-cw)) 44px;
+  grid-template-columns: 44px minmax(0, 1fr) 44px;
   justify-content: center;
   column-gap: 10px;
-  width: 100%;
+  width: min(100%, calc(var(--dsx-cw) + 108px));
   padding: 0 20px;
   position: relative;
 }
-.dsx-view[data-rail="off"] .dsx-frame { grid-template-columns: minmax(0, var(--dsx-cw)); }
-.dsx-column { grid-column: 2; min-width: 0; display: flex; flex-direction: column; }
+.dsx-view[data-rail="off"] .dsx-frame { grid-template-columns: minmax(0, 1fr); width: min(100%, var(--dsx-cw)); }
+.dsx-column { grid-column: 2; width: 100%; min-width: 0; display: flex; flex-direction: column; }
 .dsx-rail-spacer { grid-column: 3; pointer-events: none; }
 .dsx-view[data-rail="off"] .dsx-rail {
   position: absolute;
@@ -818,8 +818,8 @@ var CSS_TEXT = `
   max-width: min(86%, 640px);
   padding: 10px 16px;
   border-radius: 18px;
-  background: color-mix(in srgb, #4d8dff 12%, var(--dsx-surface));
-  border: 1px solid color-mix(in srgb, #4d8dff 13%, transparent);
+  background: color-mix(in srgb, var(--dsw-alias-interactive-bg-hover, #dfeadb) 82%, var(--dsx-surface));
+  border: 1px solid color-mix(in srgb, var(--dsw-alias-border-l2, #c9d8c2) 72%, transparent);
   color: var(--dsx-fg);
   font-size: calc(var(--dsx-fs) - 0.5px);
   line-height: 1.65;
@@ -3507,7 +3507,7 @@ function createSettingsSection({ prefsStore, getLang, version }) {
 var name = "dsh-codex-output";
 var inject = ["slots", "locale"];
 var NS = "codex-output";
-var PLUGIN_VERSION = "0.1.4";
+var PLUGIN_VERSION = "0.1.5";
 var LOCALE_DICTS = {
   zh: {
     "view.tab": "Codex",
