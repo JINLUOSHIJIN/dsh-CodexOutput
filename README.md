@@ -6,7 +6,7 @@ Switchable output styles for **DeepSeek Harness (DSH / DSHM)**: keep the native 
 
 ![Codex streaming view](./docs/screenshots/codex-view.png)
 
-<p align="center"><sub>Codex streaming view (synthetic demo session): “Took …” row, folded process summary, prose-first document typography, file links, tables and code blocks, compact left tick rail (always-on mode). Screenshots use a synthetic mock session only.</sub></p>
+<p align="center"><sub>Codex streaming view (synthetic demo session): “Took …” row, folded process summary, prose-first document typography, file links, tables and code blocks, compact left tick rail near the sidebar (always-on mode). Screenshots use a synthetic mock session only.</sub></p>
 
 ## Features
 
@@ -14,8 +14,8 @@ Switchable output styles for **DeepSeek Harness (DSH / DSHM)**: keep the native 
   - **Original**: the native DSH / DSHM conversation view (process timeline, native step grouping and folding) with optional light adjustments: font scale, content width, density, user bubble style, process contrast. Defaults change nothing.
   - **Codex**: a new conversation view (tab **Codex**) that renders assistant answers as clean prose with document typography, folds process steps into summary rows such as “Ran 2 commands”, shows a “Took 1m 34s” row per turn, a compact left tick rail, and a floating scroll-to-bottom button.
 - **Quick switch**: an Original / Codex segmented control in the session header, plus the normal view tab. Optional default-to-Codex for conversations that have no saved view yet.
-- **Customizable Codex style**: font family, font size, line height, max content width, user bubble style, tick rail, turn “Took …” row, step groups expanded by default, reasoning (hidden / collapsed / expanded), summary wording (with counts / compact), streaming mode (instant / smooth catch-up / typewriter with speed), copy-answer button.
-- **Interactive tick rail**: hidden by default — hover the left edge of the transcript (or focus it with Tab) to reveal the compact ruler. Major ticks mark each user prompt and snap; the Codex-style preview card shows the prompt title, answer summary and a live Markdown excerpt. Click to jump, drag to scrub, use arrow keys / PageUp / PageDown / Home / End, and press Esc to dismiss the preview. The rail avoids the composer and can be pinned always-on in settings.
+- **Customizable Codex style**: font family, font size, line height, max content width, user bubble style, tick rail visibility and horizontal position (0–240px), turn “Took …” row, step groups expanded by default, reasoning (hidden / collapsed / expanded), summary wording (with counts / compact), streaming mode (instant / smooth catch-up / typewriter with speed), copy-answer button.
+- **Interactive tick rail near the sidebar**: hidden by default — hover the left edge of the conversation area near the sidebar (or focus it with Tab) to reveal the compact ruler; always-on mode never takes width from the transcript. Major ticks mark each user prompt and snap; the Codex-style preview card shows the prompt title, answer summary and a live Markdown excerpt. Click to jump, drag to scrub, use arrow keys / PageUp / PageDown / Home / End, and press Esc to dismiss the preview. The horizontal position slider moves the rail toward the conversation, is clamped before the text column, and recalculates automatically as the sidebar is dragged, the window resizes, the sidebar collapses/expands or content width changes. The rail avoids the composer.
 - **Streaming**: smooth catch-up with `requestAnimationFrame` or fixed-speed typewriter; settled messages always render in full. Markdown is rendered through the host’s own `MarkdownText` (GFM, KaTeX, code highlighting, incremental parsing).
 - **Settings page**: **Settings → Codex Output** with all options and a live preview. Preferences are stored per device in `localStorage` (`dsh.codex-output.prefs.v1`).
 - **Display-only**: the host entry is empty; the plugin never registers tools, touches credentials, or changes sessions, models, or logs.
@@ -34,7 +34,7 @@ Switchable output styles for **DeepSeek Harness (DSH / DSHM)**: keep the native 
 
 `engines.dsh: ">=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0"`, Node `>=24`.
 
-Every release line is installed per version in an isolated `DSH_HOME` + fresh Web profile via `dsh plugin --profile web add` and exercised in a real browser. The 0.2.0 compact tick rail, hover preview card and animations were re-verified end-to-end on `0.3.0-rc.4`, `0.4.0-rc.1` and `0.4.1-alpha.1` (hidden / always-on rail, snapping, click, drag, keyboard, live streaming text updates, composer avoidance and narrow-screen hiding); all listed versions share the same public slots and standard hooks. See [docs/COMPATIBILITY.md](./docs/COMPATIBILITY.md) for the verification matrix and details.
+Every release line is installed per version in an isolated `DSH_HOME` + fresh Web profile via `dsh plugin --profile web add` and exercised in a real browser. The 0.2.0 compact tick rail, hover preview card and animations were re-verified end-to-end on `0.3.0-rc.4`, `0.4.0-rc.1` and `0.4.1-alpha.1` (hidden / always-on rail, snapping, click, drag, keyboard, live streaming text updates, composer avoidance and narrow-screen hiding); 0.2.1’s sidebar-adjacent layout, horizontal position setting and automatic sidebar / viewport reflow were verified end-to-end including the settings page on `0.3.0-rc.4` with a synthetic session. All listed versions share the same public slots and standard hooks. See [docs/COMPATIBILITY.md](./docs/COMPATIBILITY.md) for the verification matrix and details.
 
 | Original view | Settings → Codex Output |
 | --- | --- |
@@ -59,7 +59,7 @@ dsh plugin --profile web add github:JINLUOSHIJIN/dsh-CodexOutput
 From a packed tarball (GitHub Release asset):
 
 ```sh
-dsh plugin --profile web add ./dsh-codex-output-0.2.0.tgz
+dsh plugin --profile web add ./dsh-codex-output-0.2.1.tgz
 ```
 
 Restart the DSH Web host (or reload the profile) after installing, then refresh the page.

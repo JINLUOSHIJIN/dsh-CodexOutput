@@ -47,6 +47,8 @@ test('DEFAULT_PREFS 是不可变默认值对象', () => {
   assert.equal(DEFAULT_PREFS.showSwitch, true)
   assert.equal(DEFAULT_PREFS.codex.fontSize, 15)
   assert.equal(DEFAULT_PREFS.codex.streamMode, 'smooth')
+  assert.equal(DEFAULT_PREFS.codex.showRail, false)
+  assert.equal(DEFAULT_PREFS.codex.railOffset, 8)
   assert.equal(DEFAULT_PREFS.original.fontSize, 100)
   assert.equal(DEFAULT_PREFS.original.contentWidth, 0)
 })
@@ -65,6 +67,7 @@ test('normalizePrefs 对空值/坏值回退默认并夹取范围', () => {
       lineHeight: 0.1,
       contentWidth: 99999,
       showRail: 1,
+      railOffset: 9999,
       defaultExpandGroups: true,
       reasoning: 'nope',
       summaryStyle: 'compact',
@@ -88,6 +91,7 @@ test('normalizePrefs 对空值/坏值回退默认并夹取范围', () => {
   assert.equal(normalized.codex.lineHeight, 1.45)
   assert.equal(normalized.codex.contentWidth, 1040)
   assert.equal(normalized.codex.showRail, false)
+  assert.equal(normalized.codex.railOffset, 240)
   assert.equal(normalized.codex.defaultExpandGroups, true)
   assert.equal(normalized.codex.reasoning, 'collapsed')
   assert.equal(normalized.codex.summaryStyle, 'compact')
@@ -110,6 +114,11 @@ test('normalizePrefs 把有效但过小的原版宽度视为跟随原生，并�
   assert.equal(normalizePrefs({ codex: { fontSize: 15.5 } }).codex.fontSize, 15.5)
   assert.equal(normalizePrefs({ codex: { lineHeight: 1.8 } }).codex.lineHeight, 1.8)
   assert.equal(normalizePrefs({ defaultMode: 'codex' }).defaultMode, 'codex')
+  // 刻度轨水平位置：0–240px，按 4px 取整，坏值回退默认 8px
+  assert.equal(normalizePrefs({ codex: { railOffset: -20 } }).codex.railOffset, 0)
+  assert.equal(normalizePrefs({ codex: { railOffset: 31 } }).codex.railOffset, 32)
+  assert.equal(normalizePrefs({ codex: { railOffset: 'bad' } }).codex.railOffset, 8)
+  assert.equal(normalizePrefs({ codex: { railOffset: 240 } }).codex.railOffset, 240)
 })
 
 test('loadPrefs / savePrefs 使用 localStorage 并容错', () => {

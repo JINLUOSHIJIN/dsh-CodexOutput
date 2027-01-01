@@ -1,6 +1,6 @@
 {
   "name": "dsh-codex-output",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "description": "Switchable output styles for DeepSeek Harness conversations: the native DSH/DSHM process view and a Codex-style prose-first streaming view, each with its own display options.",
   "license": "MIT",
   "author": "JINLUOSHIJIN (https://github.com/JINLUOSHIJIN)",

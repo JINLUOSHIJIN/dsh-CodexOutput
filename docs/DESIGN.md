@@ -79,7 +79,8 @@
 - 距离底部 ≤ 96px 视为「跟随中」；跟随时新内容到达会把 `scrollTop` 贴到 `scrollHeight`。
 - 用户主动向上滚动后暂停跟随，并在右下角（视图列内 sticky）显示圆形「回到底部」按钮；点击平滑回到底部并恢复跟随。
 - 左侧刻度轨（`dsx-rail`）：
-  - **布局**：外层 `position: sticky; top: 10px; height: 0`（高度为 0 才能获得整个内容区高度的粘性行程），内层绝对定位填充 `--dsx-rail-h`；宽屏常驻时占 30px 列 + 8px 间距并保持正文列位置不变，默认隐藏时以 18px 热区覆盖在正文左侧留白，窄屏（≤900px）隐藏。
+  - **布局**：`.dsx-frame` 始终是单列居中布局（宽度 `min(100%, cw + 40px)`），刻度轨不再占用网格列；`.dsx-rail` 是 `.dsx-view` 的直接子元素，`position: sticky; top: 10px; width: 0; height: 0`，内层 `.dsx-rail-inner` 绝对定位在 `left: var(--dsx-rail-x)`、宽 20px 并填充 `--dsx-rail-h`。默认隐藏与常驻显示都不改变正文列位置；≤900px 时隐藏。
+  - **水平位置**：偏好 `codex.railOffset`（0–240px，4px 步进，默认 8px，对应设置项「刻度轨水平位置」）表示刻度轨相对对话区/侧边栏左边缘的距离。`useCodexScroll` 每次测量计算 `railMaxX = max(0, columnLeft - viewLeft - 20 - 8)`，渲染时按 `railX = clamp(railOffset, 0, railMaxX)` 写入 `--dsx-rail-x`；`ResizeObserver` 同时观察滚动容器、内容流、frame 与正文列，因此拖动侧边栏、窗口缩放、侧边栏自动收起/展开或调整内容宽度时都会实时重算，空间不足时自动收回、空间恢复后回到设定位置。
   - **高度**：`useCodexScroll` 计算 `max(120, min(scrollport.clientHeight - --dsh-composer-height - 20, flowHeight + 24))`，避开宿主贴在底部的输入框座位；宿主更新滚动容器的 `style`（发布 `--dsh-composer-height`）时由 `MutationObserver` 触发重算。刻度轨因此不会在长会话末尾被内容区截断，也不会压住输入框。
   - **刻度**：底层用两层 `repeating-linear-gradient` 绘制紧凑标尺（12px 短刻度 + 48px 长刻度）；`data-rail-major` 的行（每轮用户提问）映射为轮次主刻度；最后一屏内多个无法滚动到顶部的轮次会映射到同一比例，`dedupeRailMajors()` 保留最新的轮次主刻度。深色进度标记按滚动进度移动，悬停时变淡让位给高亮刻度。
   - **数据与测量**：行组件写入 `data-rail-kind`、`data-preview-title`、`data-preview-text`，回答行额外写入 `data-preview-md`（经 `railMarkdownExcerpt()` 截断并移除代码块/图片）。`measureRailAnchors()` 用 `getBoundingClientRect()` 把行位置换算为内容坐标和 0–1 比例；`snapRailRatio()` 在主刻度附近磁吸；`pickRailPreview()` / `pickRailCard()` 推导预览行与卡片内容（提问标题、回答摘要、Markdown 摘录）。刻度默认隐藏时按需启用观察器，首次悬停/聚焦/常驻显示后才开始用 `ResizeObserver` + `MutationObserver` 跟踪流式文本与布局变化。

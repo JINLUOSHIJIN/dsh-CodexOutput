@@ -815,8 +815,12 @@ const NodeRow = memo(function NodeRow({
 // 滚动跟随（挂在外层 conversation 滚动容器上）
 // ---------------------------------------------------------------------------
 
+// 刻度轨命中区宽度与最小正文间距（与 styles.js 的 .dsx-rail-inner / 计算逻辑保持一致）
+const RAIL_HIT_WIDTH = 20
+const RAIL_MIN_GAP = 8
+
 function useCodexScroll(viewRef, sessionId) {
-  const [state, setState] = useState({ following: true, progress: 0, scrollportH: 0, railH: 0, maxScroll: 0 })
+  const [state, setState] = useState({ following: true, progress: 0, scrollportH: 0, railH: 0, maxScroll: 0, railMaxX: 0 })
   const followRef = useRef(true)
   const scrollportRef = useRef(null)
 
@@ -847,9 +851,15 @@ function useCodexScroll(viewRef, sessionId) {
       const availableH = Math.max(120, hgt - composerH - 20)
       const railH = Math.max(120, Math.min(availableH, contentH))
       const maxScroll = Math.max(0, Math.round(scrollport.scrollHeight - scrollport.clientHeight))
+      // 刻度轨贴近侧边栏，可配置的水平位置不能越过正文列左侧（至少保留 8px 间距），随侧边栏/窗口/内容宽度变化重算
+      const frameEl = root.querySelector('.dsx-frame')
+      const columnEl = root.querySelector('.dsx-column')
+      const viewRect = root.getBoundingClientRect()
+      const colRect = columnEl ? columnEl.getBoundingClientRect() : null
+      const railMaxX = colRect ? Math.max(0, Math.round(colRect.left - viewRect.left - RAIL_HIT_WIDTH - RAIL_MIN_GAP)) : 0
       setState(prev => (prev.following === following && prev.progress === progress && prev.scrollportH === hgt
-        && prev.railH === railH && prev.maxScroll === maxScroll
-        ? prev : { following, progress, scrollportH: hgt, railH, maxScroll }))
+        && prev.railH === railH && prev.maxScroll === maxScroll && prev.railMaxX === railMaxX
+        ? prev : { following, progress, scrollportH: hgt, railH, maxScroll, railMaxX }))
     }
     const schedule = () => {
       if (raf || disposed) return
@@ -865,6 +875,10 @@ function useCodexScroll(viewRef, sessionId) {
       ro.observe(scrollport)
       const flowEl = root.querySelector('.dsx-flow')
       if (flowEl) ro.observe(flowEl)
+      const frameEl = root.querySelector('.dsx-frame')
+      if (frameEl) ro.observe(frameEl)
+      const columnEl = root.querySelector('.dsx-column')
+      if (columnEl) ro.observe(columnEl)
     }
     const mo = typeof MutationObserver !== 'undefined' ? new MutationObserver(() => { stick(); schedule() }) : null
     if (mo) {
@@ -927,6 +941,7 @@ function useCodexScroll(viewRef, sessionId) {
     scrollportH: state.scrollportH,
     railH: state.railH,
     maxScroll: state.maxScroll,
+    railMaxX: state.railMaxX,
     scrollToTop,
     scrollToRatio,
     scrollToBottom,
@@ -1544,6 +1559,9 @@ export function createCodexView() {
     if (scroll.scrollportH > 0) style['--dsx-scrollport-h'] = `${scroll.scrollportH}px`
     if (scroll.railH > 0) style['--dsx-rail-h'] = `${scroll.railH}px`
     style['--dsx-rail-progress'] = String(Math.min(1, Math.max(0, scroll.progress || 0)))
+    // 刻度轨优先贴近侧边栏；用户可调 railOffset 向右移动，但不能越过正文列（railMaxX 随视口/侧边栏自动重算）
+    const railX = Math.max(0, Math.min(scroll.railMaxX, codexPrefs.railOffset))
+    style['--dsx-rail-x'] = `${railX}px`
 
     return h(
       'div',
@@ -1556,21 +1574,21 @@ export function createCodexView() {
         'data-bubble': codexPrefs.userBubble,
         style,
       },
+      h(Rail, {
+        viewRef,
+        sessionId,
+        showRail: codexPrefs.showRail,
+        progress: scroll.progress,
+        railH: scroll.railH,
+        maxScroll: scroll.maxScroll,
+        t,
+        labels,
+        scrollToTop: scroll.scrollToTop,
+        scrollToRatio: scroll.scrollToRatio,
+      }),
       h(
         'div',
         { className: 'dsx-frame' },
-        h(Rail, {
-          viewRef,
-          sessionId,
-          showRail: codexPrefs.showRail,
-          progress: scroll.progress,
-          railH: scroll.railH,
-          maxScroll: scroll.maxScroll,
-          t,
-          labels,
-          scrollToTop: scroll.scrollToTop,
-          scrollToRatio: scroll.scrollToRatio,
-        }),
         h(
           'div',
           { className: 'dsx-column' },
@@ -1617,7 +1635,6 @@ export function createCodexView() {
             )
             : null,
         ),
-        codexPrefs.showRail ? h('div', { className: 'dsx-rail-spacer', 'aria-hidden': 'true' }) : null,
       ),
     )
   }

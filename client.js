@@ -3,7 +3,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     var module = { exports: {} };
     var exports = module.exports;
-/* dsh-codex-output v0.2.0 — 浏览器端 bundle（由 src/client 构建生成，请勿直接手改）。 */
+/* dsh-codex-output v0.2.1 — 浏览器端 bundle（由 src/client 构建生成，请勿直接手改）。 */
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -56,6 +56,7 @@ var DEFAULT_PREFS = Object.freeze({
     lineHeight: 1.75,
     contentWidth: 780,
     showRail: false,
+    railOffset: 8,
     showTurnMeta: true,
     defaultExpandGroups: false,
     reasoning: "collapsed",
@@ -112,6 +113,7 @@ function normalizePrefs(raw) {
       lineHeight: clampNumber(codex.lineHeight, 1.45, 2.05, d.codex.lineHeight, 0.05),
       contentWidth: clampNumber(codex.contentWidth, 600, 1040, d.codex.contentWidth, 10),
       showRail: pickBool(codex.showRail, d.codex.showRail),
+      railOffset: clampNumber(codex.railOffset, 0, 240, d.codex.railOffset, 4),
       showTurnMeta: pickBool(codex.showTurnMeta, d.codex.showTurnMeta),
       defaultExpandGroups: pickBool(codex.defaultExpandGroups, d.codex.defaultExpandGroups),
       reasoning: pickEnum(codex.reasoning, REASONING_MODES, d.codex.reasoning),
@@ -812,52 +814,40 @@ var CSS_TEXT = `
 
 .dsx-frame {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) 30px;
-  justify-content: center;
-  column-gap: 8px;
-  width: min(100%, calc(var(--dsx-cw) + 116px));
+  grid-template-columns: minmax(0, 1fr);
+  width: min(100%, calc(var(--dsx-cw) + 40px));
   margin-inline: auto;
   padding: 0 20px;
   position: relative;
 }
-.dsx-view[data-rail="off"] .dsx-frame { grid-template-columns: minmax(0, 1fr); width: min(100%, calc(var(--dsx-cw) + 40px)); }
-.dsx-column { grid-column: 2; width: 100%; min-width: 0; display: flex; flex-direction: column; }
-.dsx-rail-spacer { grid-column: 3; pointer-events: none; }
-.dsx-view[data-rail="off"] .dsx-column { grid-column: 1; grid-row: 1; }
+.dsx-column { width: 100%; min-width: 0; display: flex; flex-direction: column; }
 .dsx-view[data-rail="off"] .dsx-rail {
-  grid-column: 1;
-  grid-row: 1;
-  justify-self: start;
-  width: 18px;
-  margin-left: -18px;
   opacity: 0;
   transition: opacity 160ms ease;
 }
 .dsx-view[data-rail="off"] .dsx-rail:hover,
 .dsx-view[data-rail="off"] .dsx-rail:focus-within { opacity: 1; }
 @media (max-width: 900px) {
-  .dsx-frame { grid-template-columns: minmax(0, 1fr); padding: 0 16px; column-gap: 0; }
-  .dsx-column { grid-column: 1; }
-  .dsx-rail, .dsx-rail-spacer { display: none; }
+  .dsx-frame { padding: 0 16px; }
+  .dsx-rail { display: none; }
 }
 
-/* \u5DE6\u4FA7\u523B\u5EA6\u8F68\uFF1A\u7D27\u51D1\u578B\u53EF\u4EA4\u4E92\u6587\u6863\u5BFC\u822A\u5C3A\uFF08\u60AC\u505C\u9884\u89C8\u3001\u78C1\u5438\u4E3B\u523B\u5EA6\u3001\u70B9\u51FB/\u62D6\u52A8\u8DF3\u8F6C\u3001\u952E\u76D8\u64CD\u4F5C\uFF09 */
+/* \u5DE6\u4FA7\u523B\u5EA6\u8F68\uFF1A\u8D34\u8FD1\u4FA7\u8FB9\u680F\u7684\u7D27\u51D1\u578B\u53EF\u4EA4\u4E92\u6587\u6863\u5BFC\u822A\u5C3A\uFF08\u60AC\u505C\u9884\u89C8\u3001\u78C1\u5438\u4E3B\u523B\u5EA6\u3001\u70B9\u51FB/\u62D6\u52A8\u8DF3\u8F6C\u3001\u952E\u76D8\u64CD\u4F5C\uFF09 */
 .dsx-rail {
   --dsx-rail-gap: 3px;
-  grid-column: 1;
   position: sticky;
   top: 10px;
-  align-self: start;
   height: 0;
-  min-height: 0;
+  width: 0;
+  margin: 0;
   pointer-events: none;
   z-index: 3;
 }
 .dsx-rail-inner {
   position: absolute;
   top: 0;
-  right: 0;
-  width: 100%;
+  left: var(--dsx-rail-x, 8px);
+  width: 20px;
   height: var(--dsx-rail-h, 0px);
   pointer-events: auto;
   cursor: pointer;
@@ -2030,7 +2020,9 @@ var ZH = {
   "set.userBubble.blue": "\u6D45\u84DD\u6C14\u6CE1",
   "set.userBubble.neutral": "\u4E2D\u6027\u6C14\u6CE1",
   "set.showRail": "\u5DE6\u4FA7\u523B\u5EA6\u7EBF\u5E38\u9A7B\u663E\u793A",
-  "set.showRailHint": "\u9ED8\u8BA4\u9690\u85CF\uFF1A\u60AC\u505C\u6B63\u6587\u5DE6\u4FA7\u8FB9\u7F18\u65F6\u4E34\u65F6\u663E\u5F62\uFF0C\u53EF\u9884\u89C8\u5404\u8F6E\u6B21/\u56DE\u7B54\u5E76\u70B9\u51FB\u6216\u62D6\u52A8\u8DF3\u8F6C\uFF1B\u5F00\u542F\u540E\u59CB\u7EC8\u663E\u793A\uFF0C\u5E76\u5360\u7528\u5DE6\u4FA7\u5C11\u91CF\u5BBD\u5EA6\u3002",
+  "set.showRailHint": "\u9ED8\u8BA4\u9690\u85CF\uFF1A\u60AC\u505C\u5BF9\u8BDD\u533A\u5DE6\u4FA7\u8FB9\u7F18\uFF08\u9760\u8FD1\u4FA7\u8FB9\u680F\uFF09\u65F6\u4E34\u65F6\u663E\u5F62\uFF0C\u53EF\u9884\u89C8\u5404\u8F6E\u6B21/\u56DE\u7B54\u5E76\u70B9\u51FB\u6216\u62D6\u52A8\u8DF3\u8F6C\uFF1B\u5F00\u542F\u540E\u59CB\u7EC8\u663E\u793A\uFF0C\u4E14\u4E0D\u5360\u7528\u6B63\u6587\u5BBD\u5EA6\u3002",
+  "set.railOffset": "\u523B\u5EA6\u8F68\u6C34\u5E73\u4F4D\u7F6E",
+  "set.railOffsetHint": "\u9ED8\u8BA4\u8D34\u8FD1\u4FA7\u8FB9\u680F\uFF1B\u6570\u503C\u8D8A\u5927\u523B\u5EA6\u8F68\u8D8A\u9760\u8FD1\u6B63\u6587\uFF08\u4F1A\u81EA\u52A8\u9650\u5236\u5728\u6B63\u6587\u5217\u4E4B\u524D\uFF0C\u4E0D\u4F1A\u906E\u6321\u6587\u5B57\uFF09\u3002\u62D6\u52A8\u4FA7\u8FB9\u680F\u3001\u7F29\u653E\u7A97\u53E3\u6216\u8C03\u6574\u5185\u5BB9\u5BBD\u5EA6\u65F6\u4F1A\u81EA\u52A8\u91CD\u7B97\u3002",
   "set.showTurnMeta": "\u663E\u793A\u300C\u7528\u65F6\u300D\u4E0E\u8FC7\u7A0B\u6298\u53E0",
   "set.showTurnMetaHint": "\u5728\u6BCF\u8F6E\u56DE\u7B54\u4E0A\u65B9\u663E\u793A\u300C\u7528\u65F6 1\u520634\u79D2\u300D\uFF0C\u70B9\u51FB\u53EF\u6298\u53E0\u6216\u5C55\u5F00\u672C\u8F6E\u8FC7\u7A0B\u6B65\u9AA4\u3002",
   "set.defaultExpandGroups": "\u8FC7\u7A0B\u6B65\u9AA4\u9ED8\u8BA4\u5C55\u5F00",
@@ -2178,7 +2170,9 @@ var EN = {
   "set.userBubble.blue": "Soft blue",
   "set.userBubble.neutral": "Neutral",
   "set.showRail": "Always show the left tick rail",
-  "set.showRailHint": "Hidden by default: hover the left edge of the transcript to reveal it temporarily, preview turns and answers, and click, drag or use arrow keys to jump. Turn on to keep it visible at all times, using a little horizontal space.",
+  "set.showRailHint": "Hidden by default: hover the left edge of the conversation area (near the sidebar) to reveal it temporarily, preview turns and answers, and click, drag or use arrow keys to jump. Turn on to keep it visible at all times without taking space from the transcript.",
+  "set.railOffset": "Tick rail horizontal position",
+  "set.railOffsetHint": "Starts near the sidebar; drag right to move the rail closer to the conversation (automatically clamped before the text column so it never covers content). Recalculates as the sidebar is dragged, the window resizes, or content width changes.",
   "set.showTurnMeta": 'Show "Took \u2026" and process folding',
   "set.showTurnMetaHint": `Show a "Took 1m 34s" row above each answer; click it to fold or unfold this turn's process steps.`,
   "set.defaultExpandGroups": "Expand process steps by default",
@@ -3002,8 +2996,10 @@ var NodeRow = memo(function NodeRow2({
     }
   }
 });
+var RAIL_HIT_WIDTH = 20;
+var RAIL_MIN_GAP = 8;
 function useCodexScroll(viewRef, sessionId) {
-  const [state, setState] = useState({ following: true, progress: 0, scrollportH: 0, railH: 0, maxScroll: 0 });
+  const [state, setState] = useState({ following: true, progress: 0, scrollportH: 0, railH: 0, maxScroll: 0, railMaxX: 0 });
   const followRef = useRef(true);
   const scrollportRef = useRef(null);
   useEffect(() => {
@@ -3029,7 +3025,12 @@ function useCodexScroll(viewRef, sessionId) {
       const availableH = Math.max(120, hgt - composerH - 20);
       const railH = Math.max(120, Math.min(availableH, contentH));
       const maxScroll = Math.max(0, Math.round(scrollport.scrollHeight - scrollport.clientHeight));
-      setState((prev) => prev.following === following && prev.progress === progress && prev.scrollportH === hgt && prev.railH === railH && prev.maxScroll === maxScroll ? prev : { following, progress, scrollportH: hgt, railH, maxScroll });
+      const frameEl = root.querySelector(".dsx-frame");
+      const columnEl = root.querySelector(".dsx-column");
+      const viewRect = root.getBoundingClientRect();
+      const colRect = columnEl ? columnEl.getBoundingClientRect() : null;
+      const railMaxX = colRect ? Math.max(0, Math.round(colRect.left - viewRect.left - RAIL_HIT_WIDTH - RAIL_MIN_GAP)) : 0;
+      setState((prev) => prev.following === following && prev.progress === progress && prev.scrollportH === hgt && prev.railH === railH && prev.maxScroll === maxScroll && prev.railMaxX === railMaxX ? prev : { following, progress, scrollportH: hgt, railH, maxScroll, railMaxX });
     };
     const schedule = () => {
       if (raf || disposed) return;
@@ -3053,6 +3054,10 @@ function useCodexScroll(viewRef, sessionId) {
       ro.observe(scrollport);
       const flowEl = root.querySelector(".dsx-flow");
       if (flowEl) ro.observe(flowEl);
+      const frameEl = root.querySelector(".dsx-frame");
+      if (frameEl) ro.observe(frameEl);
+      const columnEl = root.querySelector(".dsx-column");
+      if (columnEl) ro.observe(columnEl);
     }
     const mo = typeof MutationObserver !== "undefined" ? new MutationObserver(() => {
       stick();
@@ -3114,6 +3119,7 @@ function useCodexScroll(viewRef, sessionId) {
     scrollportH: state.scrollportH,
     railH: state.railH,
     maxScroll: state.maxScroll,
+    railMaxX: state.railMaxX,
     scrollToTop,
     scrollToRatio,
     scrollToBottom
@@ -3679,6 +3685,8 @@ function createCodexView() {
     if (scroll.scrollportH > 0) style["--dsx-scrollport-h"] = `${scroll.scrollportH}px`;
     if (scroll.railH > 0) style["--dsx-rail-h"] = `${scroll.railH}px`;
     style["--dsx-rail-progress"] = String(Math.min(1, Math.max(0, scroll.progress || 0)));
+    const railX = Math.max(0, Math.min(scroll.railMaxX, codexPrefs.railOffset));
+    style["--dsx-rail-x"] = `${railX}px`;
     return h2(
       "div",
       {
@@ -3690,21 +3698,21 @@ function createCodexView() {
         "data-bubble": codexPrefs.userBubble,
         style
       },
+      h2(Rail, {
+        viewRef,
+        sessionId,
+        showRail: codexPrefs.showRail,
+        progress: scroll.progress,
+        railH: scroll.railH,
+        maxScroll: scroll.maxScroll,
+        t,
+        labels,
+        scrollToTop: scroll.scrollToTop,
+        scrollToRatio: scroll.scrollToRatio
+      }),
       h2(
         "div",
         { className: "dsx-frame" },
-        h2(Rail, {
-          viewRef,
-          sessionId,
-          showRail: codexPrefs.showRail,
-          progress: scroll.progress,
-          railH: scroll.railH,
-          maxScroll: scroll.maxScroll,
-          t,
-          labels,
-          scrollToTop: scroll.scrollToTop,
-          scrollToRatio: scroll.scrollToRatio
-        }),
         h2(
           "div",
           { className: "dsx-column" },
@@ -3748,8 +3756,7 @@ function createCodexView() {
               h2(Icon, { name: "arrowDown", size: 16 })
             )
           ) : null
-        ),
-        codexPrefs.showRail ? h2("div", { className: "dsx-rail-spacer", "aria-hidden": "true" }) : null
+        )
       )
     );
   };
@@ -4124,6 +4131,11 @@ function createSettingsSection({ prefsStore, getLang, version }) {
         ),
         h4(
           Field,
+          { label: t("set.railOffset"), hint: t("set.railOffsetHint") },
+          h4(Range, { value: c.railOffset, min: 0, max: 240, step: 4, format: (v) => `${v}px`, onChange: (value) => updateCodex({ railOffset: value }) })
+        ),
+        h4(
+          Field,
           { label: t("set.showTurnMeta"), hint: t("set.showTurnMetaHint") },
           h4(Toggle, { checked: c.showTurnMeta, label: t("set.showTurnMeta"), onChange: (value) => updateCodex({ showTurnMeta: value }) })
         ),
@@ -4266,7 +4278,7 @@ function createSettingsSection({ prefsStore, getLang, version }) {
 var name = "dsh-codex-output";
 var inject = ["slots", "locale"];
 var NS = "codex-output";
-var PLUGIN_VERSION = "0.2.0";
+var PLUGIN_VERSION = "0.2.1";
 var LOCALE_DICTS = {
   zh: {
     "view.tab": "Codex",

@@ -49,52 +49,40 @@ export const CSS_TEXT = `
 
 .dsx-frame {
   display: grid;
-  grid-template-columns: 30px minmax(0, 1fr) 30px;
-  justify-content: center;
-  column-gap: 8px;
-  width: min(100%, calc(var(--dsx-cw) + 116px));
+  grid-template-columns: minmax(0, 1fr);
+  width: min(100%, calc(var(--dsx-cw) + 40px));
   margin-inline: auto;
   padding: 0 20px;
   position: relative;
 }
-.dsx-view[data-rail="off"] .dsx-frame { grid-template-columns: minmax(0, 1fr); width: min(100%, calc(var(--dsx-cw) + 40px)); }
-.dsx-column { grid-column: 2; width: 100%; min-width: 0; display: flex; flex-direction: column; }
-.dsx-rail-spacer { grid-column: 3; pointer-events: none; }
-.dsx-view[data-rail="off"] .dsx-column { grid-column: 1; grid-row: 1; }
+.dsx-column { width: 100%; min-width: 0; display: flex; flex-direction: column; }
 .dsx-view[data-rail="off"] .dsx-rail {
-  grid-column: 1;
-  grid-row: 1;
-  justify-self: start;
-  width: 18px;
-  margin-left: -18px;
   opacity: 0;
   transition: opacity 160ms ease;
 }
 .dsx-view[data-rail="off"] .dsx-rail:hover,
 .dsx-view[data-rail="off"] .dsx-rail:focus-within { opacity: 1; }
 @media (max-width: 900px) {
-  .dsx-frame { grid-template-columns: minmax(0, 1fr); padding: 0 16px; column-gap: 0; }
-  .dsx-column { grid-column: 1; }
-  .dsx-rail, .dsx-rail-spacer { display: none; }
+  .dsx-frame { padding: 0 16px; }
+  .dsx-rail { display: none; }
 }
 
-/* 左侧刻度轨：紧凑型可交互文档导航尺（悬停预览、磁吸主刻度、点击/拖动跳转、键盘操作） */
+/* 左侧刻度轨：贴近侧边栏的紧凑型可交互文档导航尺（悬停预览、磁吸主刻度、点击/拖动跳转、键盘操作） */
 .dsx-rail {
   --dsx-rail-gap: 3px;
-  grid-column: 1;
   position: sticky;
   top: 10px;
-  align-self: start;
   height: 0;
-  min-height: 0;
+  width: 0;
+  margin: 0;
   pointer-events: none;
   z-index: 3;
 }
 .dsx-rail-inner {
   position: absolute;
   top: 0;
-  right: 0;
-  width: 100%;
+  left: var(--dsx-rail-x, 8px);
+  width: 20px;
   height: var(--dsx-rail-h, 0px);
   pointer-events: auto;
   cursor: pointer;
