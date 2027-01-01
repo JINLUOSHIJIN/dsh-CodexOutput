@@ -1052,9 +1052,13 @@ export function createCodexView() {
       h(
         'div',
         { className: 'dsx-frame' },
-        codexPrefs.showRail
-          ? h('div', { className: 'dsx-rail', 'aria-hidden': 'true' }, h('div', { className: 'dsx-rail-inner' }, h('div', { className: 'dsx-rail-marker' })))
-          : null,
+        h('div', {
+          className: 'dsx-rail',
+          'aria-hidden': codexPrefs.showRail ? 'true' : undefined,
+          'data-hint': t('view.railHint'),
+          title: t('view.railHint'),
+          tabIndex: codexPrefs.showRail ? -1 : 0,
+        }, h('div', { className: 'dsx-rail-inner' }, h('div', { className: 'dsx-rail-marker' }))),
         h(
           'div',
           { className: 'dsx-column' },

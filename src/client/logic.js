@@ -15,7 +15,7 @@ export const DEFAULT_PREFS = Object.freeze({
     fontSize: 15,
     lineHeight: 1.75,
     contentWidth: 780,
-    showRail: true,
+    showRail: false,
     showTurnMeta: true,
     defaultExpandGroups: false,
     reasoning: 'collapsed',

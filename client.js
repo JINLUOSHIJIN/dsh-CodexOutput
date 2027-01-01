@@ -3,7 +3,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     var module = { exports: {} };
     var exports = module.exports;
-/* dsh-codex-output v0.1.2 — 浏览器端 bundle（由 src/client 构建生成，请勿直接手改）。 */
+/* dsh-codex-output v0.1.3 — 浏览器端 bundle（由 src/client 构建生成，请勿直接手改）。 */
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -55,7 +55,7 @@ var DEFAULT_PREFS = Object.freeze({
     fontSize: 15,
     lineHeight: 1.75,
     contentWidth: 780,
-    showRail: true,
+    showRail: false,
     showTurnMeta: true,
     defaultExpandGroups: false,
     reasoning: "collapsed",
@@ -713,10 +713,44 @@ var CSS_TEXT = `
   column-gap: 10px;
   width: 100%;
   padding: 0 20px;
+  position: relative;
 }
 .dsx-view[data-rail="off"] .dsx-frame { grid-template-columns: minmax(0, var(--dsx-cw)); }
 .dsx-column { grid-column: 2; min-width: 0; display: flex; flex-direction: column; }
 .dsx-rail-spacer { grid-column: 3; pointer-events: none; }
+.dsx-view[data-rail="off"] .dsx-rail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  width: 30px;
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 160ms ease;
+}
+.dsx-view[data-rail="off"] .dsx-rail:hover,
+.dsx-view[data-rail="off"] .dsx-rail:focus-within { opacity: 1; }
+.dsx-view[data-rail="off"] .dsx-rail::after {
+  content: attr(data-hint);
+  position: absolute;
+  left: 26px;
+  top: 4px;
+  padding: 3px 7px;
+  border: 1px solid var(--dsx-border);
+  border-radius: 7px;
+  background: var(--dsx-surface);
+  color: var(--dsx-fg-2);
+  box-shadow: 0 4px 14px color-mix(in srgb, #000 12%, transparent);
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(-3px);
+  pointer-events: none;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+.dsx-view[data-rail="off"] .dsx-rail:hover::after,
+.dsx-view[data-rail="off"] .dsx-rail:focus-within::after { opacity: 1; transform: translateX(0); }
 .dsx-view[data-rail="off"] .dsx-column { grid-column: 1; }
 @media (max-width: 900px) {
   .dsx-frame { grid-template-columns: minmax(0, 1fr); padding: 0 16px; column-gap: 0; }
@@ -1023,8 +1057,26 @@ var CSS_TEXT = `
   color: var(--dsx-fg-2);
 }
 .dsx-md [class*="_markdown"] hr { margin: 22px 0; border: 0; border-top: 1px solid var(--dsx-border-2); }
-.dsx-md [class*="_markdown"] table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 14px 0 16px; font-size: 0.94em; }
-.dsx-md [class*="_markdown"] :is(th, td) { border: 1px solid var(--dsx-border); padding: 7px 10px; text-align: left; vertical-align: top; }
+.dsx-md [class*="_markdown"] table {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 14px 0 16px;
+  font-size: 0.94em;
+  scrollbar-width: thin;
+}
+.dsx-md [class*="_markdown"] :is(th, td) {
+  border: 1px solid var(--dsx-border);
+  padding: 7px 10px;
+  text-align: left;
+  vertical-align: top;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
 .dsx-md [class*="_markdown"] th { background: color-mix(in srgb, var(--dsx-fg) 4%, transparent); font-weight: 600; }
 .dsx-md [class*="_markdown"] img { max-width: 100%; height: auto; border-radius: 10px; background: var(--dsx-surface-2); }
 .dsx-md [class*="_markdown"] [class*="_codeBlock"],
@@ -1050,6 +1102,9 @@ var CSS_TEXT = `
 .dsx-image-close { position: fixed; top: 18px; right: 18px; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid color-mix(in srgb, #fff 28%, transparent); border-radius: 50%; background: color-mix(in srgb, #000 42%, transparent); color: #fff; font-size: 25px; line-height: 1; cursor: pointer; }
 .dsx-image-close:hover { background: color-mix(in srgb, var(--dsx-brand) 60%, #000); }
 @media (max-width: 720px) {
+  .dsx-frame { padding-inline: 12px; }
+  .dsx-md [class*="_markdown"] table { font-size: 0.9em; }
+  .dsx-md [class*="_markdown"] :is(th, td) { padding: 6px 8px; }
   .dsx-image-button { max-width: min(100%, 260px); }
   .dsx-bubble-images img, .dsx-attach-img { max-width: 260px; max-height: 240px; }
   .dsx-image-lightbox { padding: 12px; }
@@ -1638,6 +1693,7 @@ var ZH = {
   "view.imageAlt": "\u7528\u6237\u53D1\u9001\u7684\u56FE\u7247",
   "view.imageOpen": "\u653E\u5927\u56FE\u7247",
   "view.imageClose": "\u5173\u95ED\u56FE\u7247\u9884\u89C8",
+  "view.railHint": "\u60AC\u505C\u663E\u793A\u4EFB\u52A1\u523B\u5EA6\u7EBF",
   "view.fileChip": "\u6587\u4EF6",
   "view.unknown": "\u672A\u8BC6\u522B\u7684\u5185\u5BB9\uFF08{kind}\uFF09",
   "view.questionReply": "\u5DF2\u56DE\u590D\u63D0\u95EE",
@@ -1665,8 +1721,8 @@ var ZH = {
   "set.userBubble": "\u7528\u6237\u6D88\u606F\u6C14\u6CE1",
   "set.userBubble.blue": "\u6D45\u84DD\u6C14\u6CE1",
   "set.userBubble.neutral": "\u4E2D\u6027\u6C14\u6CE1",
-  "set.showRail": "\u5DE6\u4FA7\u523B\u5EA6\u8F68",
-  "set.showRailHint": "\u5728\u6B63\u6587\u5DE6\u4FA7\u663E\u793A\u523B\u5EA6\u7EBF\uFF0C\u5E76\u6309\u6EDA\u52A8\u8FDB\u5EA6\u6807\u51FA\u5F53\u524D\u4F4D\u7F6E\u3002",
+  "set.showRail": "\u663E\u793A\u5DE6\u4FA7\u523B\u5EA6\u7EBF",
+  "set.showRailHint": "\u5173\u95ED\u540E\u9690\u85CF\u6B63\u6587\u5DE6\u4FA7\u7684\u591A\u6761\u77ED\u7EBF\u4E0E\u8FDB\u5EA6\u6807\u8BB0\uFF0C\u8BA9\u8868\u683C\u548C\u957F\u6587\u672C\u83B7\u5F97\u66F4\u5B8C\u6574\u7684\u6A2A\u5411\u7A7A\u95F4\u3002",
   "set.showTurnMeta": "\u663E\u793A\u300C\u7528\u65F6\u300D\u4E0E\u8FC7\u7A0B\u6298\u53E0",
   "set.showTurnMetaHint": "\u5728\u6BCF\u8F6E\u56DE\u7B54\u4E0A\u65B9\u663E\u793A\u300C\u7528\u65F6 1\u520634\u79D2\u300D\uFF0C\u70B9\u51FB\u53EF\u6298\u53E0\u6216\u5C55\u5F00\u672C\u8F6E\u8FC7\u7A0B\u6B65\u9AA4\u3002",
   "set.defaultExpandGroups": "\u8FC7\u7A0B\u6B65\u9AA4\u9ED8\u8BA4\u5C55\u5F00",
@@ -1778,6 +1834,7 @@ var EN = {
   "view.imageAlt": "Image sent by user",
   "view.imageOpen": "Open image preview",
   "view.imageClose": "Close image preview",
+  "view.railHint": "Hover to show task tick marks",
   "view.fileChip": "File",
   "view.unknown": "Unsupported content ({kind})",
   "view.questionReply": "Answered question",
@@ -1804,8 +1861,8 @@ var EN = {
   "set.userBubble": "User message bubble",
   "set.userBubble.blue": "Soft blue",
   "set.userBubble.neutral": "Neutral",
-  "set.showRail": "Left tick rail",
-  "set.showRailHint": "Show tick marks beside the transcript with a marker following the scroll progress.",
+  "set.showRail": "Show left tick rail",
+  "set.showRailHint": "Turn off to hide the short lines and progress marker, giving tables and long text more horizontal room.",
   "set.showTurnMeta": 'Show "Took \u2026" and process folding',
   "set.showTurnMetaHint": `Show a "Took 1m 34s" row above each answer; click it to fold or unfold this turn's process steps.`,
   "set.defaultExpandGroups": "Expand process steps by default",
@@ -2873,7 +2930,13 @@ function createCodexView() {
       h2(
         "div",
         { className: "dsx-frame" },
-        codexPrefs.showRail ? h2("div", { className: "dsx-rail", "aria-hidden": "true" }, h2("div", { className: "dsx-rail-inner" }, h2("div", { className: "dsx-rail-marker" }))) : null,
+        h2("div", {
+          className: "dsx-rail",
+          "aria-hidden": codexPrefs.showRail ? "true" : void 0,
+          "data-hint": t("view.railHint"),
+          title: t("view.railHint"),
+          tabIndex: codexPrefs.showRail ? -1 : 0
+        }, h2("div", { className: "dsx-rail-inner" }, h2("div", { className: "dsx-rail-marker" }))),
         h2(
           "div",
           { className: "dsx-column" },
@@ -3435,7 +3498,7 @@ function createSettingsSection({ prefsStore, getLang, version }) {
 var name = "dsh-codex-output";
 var inject = ["slots", "locale"];
 var NS = "codex-output";
-var PLUGIN_VERSION = "0.1.2";
+var PLUGIN_VERSION = "0.1.3";
 var LOCALE_DICTS = {
   zh: {
     "view.tab": "Codex",

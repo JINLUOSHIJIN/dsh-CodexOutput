@@ -31,7 +31,7 @@ test('createPrefsStore：默认值、订阅通知与持久化', () => {
   const unsubscribe = store.subscribe(() => { calls += 1 })
   store.update({ codex: { fontSize: 17 } })
   assert.equal(store.getSnapshot().codex.fontSize, 17)
-  assert.equal(store.getSnapshot().codex.showRail, true)
+  assert.equal(store.getSnapshot().codex.showRail, false)
   assert.equal(calls, 1)
   const saved = JSON.parse(storage.map.get(PREFS_STORAGE_KEY))
   assert.equal(saved.codex.fontSize, 17)

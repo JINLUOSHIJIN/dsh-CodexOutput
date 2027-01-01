@@ -79,7 +79,7 @@ test('normalizePrefs 对空值/坏值回退默认并夹取范围', () => {
   assert.equal(normalized.codex.fontSize, 19)
   assert.equal(normalized.codex.lineHeight, 1.45)
   assert.equal(normalized.codex.contentWidth, 1040)
-  assert.equal(normalized.codex.showRail, true)
+  assert.equal(normalized.codex.showRail, false)
   assert.equal(normalized.codex.defaultExpandGroups, true)
   assert.equal(normalized.codex.reasoning, 'collapsed')
   assert.equal(normalized.codex.summaryStyle, 'compact')

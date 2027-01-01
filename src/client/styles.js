@@ -54,10 +54,44 @@ export const CSS_TEXT = `
   column-gap: 10px;
   width: 100%;
   padding: 0 20px;
+  position: relative;
 }
 .dsx-view[data-rail="off"] .dsx-frame { grid-template-columns: minmax(0, var(--dsx-cw)); }
 .dsx-column { grid-column: 2; min-width: 0; display: flex; flex-direction: column; }
 .dsx-rail-spacer { grid-column: 3; pointer-events: none; }
+.dsx-view[data-rail="off"] .dsx-rail {
+  position: absolute;
+  left: 0;
+  top: 0;
+  z-index: 2;
+  width: 30px;
+  opacity: 0;
+  pointer-events: auto;
+  transition: opacity 160ms ease;
+}
+.dsx-view[data-rail="off"] .dsx-rail:hover,
+.dsx-view[data-rail="off"] .dsx-rail:focus-within { opacity: 1; }
+.dsx-view[data-rail="off"] .dsx-rail::after {
+  content: attr(data-hint);
+  position: absolute;
+  left: 26px;
+  top: 4px;
+  padding: 3px 7px;
+  border: 1px solid var(--dsx-border);
+  border-radius: 7px;
+  background: var(--dsx-surface);
+  color: var(--dsx-fg-2);
+  box-shadow: 0 4px 14px color-mix(in srgb, #000 12%, transparent);
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
+  opacity: 0;
+  transform: translateX(-3px);
+  pointer-events: none;
+  transition: opacity 140ms ease, transform 140ms ease;
+}
+.dsx-view[data-rail="off"] .dsx-rail:hover::after,
+.dsx-view[data-rail="off"] .dsx-rail:focus-within::after { opacity: 1; transform: translateX(0); }
 .dsx-view[data-rail="off"] .dsx-column { grid-column: 1; }
 @media (max-width: 900px) {
   .dsx-frame { grid-template-columns: minmax(0, 1fr); padding: 0 16px; column-gap: 0; }
@@ -364,8 +398,26 @@ export const CSS_TEXT = `
   color: var(--dsx-fg-2);
 }
 .dsx-md [class*="_markdown"] hr { margin: 22px 0; border: 0; border-top: 1px solid var(--dsx-border-2); }
-.dsx-md [class*="_markdown"] table { display: block; max-width: 100%; overflow-x: auto; border-collapse: collapse; margin: 14px 0 16px; font-size: 0.94em; }
-.dsx-md [class*="_markdown"] :is(th, td) { border: 1px solid var(--dsx-border); padding: 7px 10px; text-align: left; vertical-align: top; }
+.dsx-md [class*="_markdown"] table {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  max-width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 14px 0 16px;
+  font-size: 0.94em;
+  scrollbar-width: thin;
+}
+.dsx-md [class*="_markdown"] :is(th, td) {
+  border: 1px solid var(--dsx-border);
+  padding: 7px 10px;
+  text-align: left;
+  vertical-align: top;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+}
 .dsx-md [class*="_markdown"] th { background: color-mix(in srgb, var(--dsx-fg) 4%, transparent); font-weight: 600; }
 .dsx-md [class*="_markdown"] img { max-width: 100%; height: auto; border-radius: 10px; background: var(--dsx-surface-2); }
 .dsx-md [class*="_markdown"] [class*="_codeBlock"],
@@ -391,6 +443,9 @@ export const CSS_TEXT = `
 .dsx-image-close { position: fixed; top: 18px; right: 18px; display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: 1px solid color-mix(in srgb, #fff 28%, transparent); border-radius: 50%; background: color-mix(in srgb, #000 42%, transparent); color: #fff; font-size: 25px; line-height: 1; cursor: pointer; }
 .dsx-image-close:hover { background: color-mix(in srgb, var(--dsx-brand) 60%, #000); }
 @media (max-width: 720px) {
+  .dsx-frame { padding-inline: 12px; }
+  .dsx-md [class*="_markdown"] table { font-size: 0.9em; }
+  .dsx-md [class*="_markdown"] :is(th, td) { padding: 6px 8px; }
   .dsx-image-button { max-width: min(100%, 260px); }
   .dsx-bubble-images img, .dsx-attach-img { max-width: 260px; max-height: 240px; }
   .dsx-image-lightbox { padding: 12px; }
