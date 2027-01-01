@@ -3,7 +3,7 @@ window.__ModuleLoader__.load({
   factory(require) {
     var module = { exports: {} };
     var exports = module.exports;
-/* dsh-codex-output v0.1.3 — 浏览器端 bundle（由 src/client 构建生成，请勿直接手改）。 */
+/* dsh-codex-output v0.1.4 — 浏览器端 bundle（由 src/client 构建生成，请勿直接手改）。 */
 var __create = Object.create;
 var __defProp = Object.defineProperty;
 var __getOwnPropDesc = Object.getOwnPropertyDescriptor;
@@ -47,7 +47,7 @@ var React5 = __toESM(require("react"), 1);
 // src/client/logic.js
 var PREFS_STORAGE_KEY = "dsh.codex-output.prefs.v1";
 var DEFAULT_PREFS = Object.freeze({
-  version: 1,
+  version: 2,
   defaultMode: "original",
   showSwitch: true,
   codex: {
@@ -103,7 +103,7 @@ function normalizePrefs(raw) {
   const d = DEFAULT_PREFS;
   const originalWidth = clampNumber(original.contentWidth, 0, 1200, d.original.contentWidth, 0);
   return {
-    version: 1,
+    version: 2,
     defaultMode: pickEnum(source.defaultMode, ["original", "codex"], d.defaultMode),
     showSwitch: pickBool(source.showSwitch, d.showSwitch),
     codex: {
@@ -135,7 +135,16 @@ function loadPrefs(storage) {
     if (!storage || typeof storage.getItem !== "function") return normalizePrefs(null);
     const text = storage.getItem(PREFS_STORAGE_KEY);
     if (!text) return normalizePrefs(null);
-    return normalizePrefs(JSON.parse(text));
+    const raw = JSON.parse(text);
+    if (raw && typeof raw === "object" && raw.version < 2) {
+      raw.version = 2;
+      raw.codex = { ...raw.codex && typeof raw.codex === "object" ? raw.codex : {}, showRail: false };
+      try {
+        storage.setItem(PREFS_STORAGE_KEY, JSON.stringify(raw));
+      } catch {
+      }
+    }
+    return normalizePrefs(raw);
   } catch {
     return normalizePrefs(null);
   }
@@ -3498,7 +3507,7 @@ function createSettingsSection({ prefsStore, getLang, version }) {
 var name = "dsh-codex-output";
 var inject = ["slots", "locale"];
 var NS = "codex-output";
-var PLUGIN_VERSION = "0.1.3";
+var PLUGIN_VERSION = "0.1.4";
 var LOCALE_DICTS = {
   zh: {
     "view.tab": "Codex",

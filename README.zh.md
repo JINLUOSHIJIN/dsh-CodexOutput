@@ -101,7 +101,7 @@ dsh plugin --profile web add github:JINLUOSHIJIN/dsh-CodexOutput
 GitHub Release 的 tgz 包：
 
 ```sh
-dsh plugin --profile web add ./dsh-codex-output-0.1.3.tgz
+dsh plugin --profile web add ./dsh-codex-output-0.1.4.tgz
 ```
 
 安装后重启 DSH Web 宿主（或让 profile 重新组合），再刷新页面。本插件是纯客户端展示插件，宿主端入口是空实现，不注册工具、不读写凭据，也不会改动会话、模型或日志。
@@ -125,7 +125,7 @@ npm install
 npm run build        # src/client → client.js（esbuild + __ModuleLoader__ 包装）
 npm test             # node --test test/*.test.mjs
 npm run check        # 语法检查 + 测试
-npm run pack:release # 生成 release/dsh-codex-output-0.1.3.tgz
+npm run pack:release # 生成 release/dsh-codex-output-0.1.4.tgz
 ```
 
 - `src/client/logic.js`：纯逻辑（偏好归一化、时长/步骤摘要文案、工具摘要、文件地址）。

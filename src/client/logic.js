@@ -7,7 +7,7 @@ export const PREFS_STORAGE_KEY = 'dsh.codex-output.prefs.v1'
 
 /** 所有可调项的默认值。默认保持原版观感：只有切到 Codex 视图才应用 Codex 样式。 */
 export const DEFAULT_PREFS = Object.freeze({
-  version: 1,
+  version: 2,
   defaultMode: 'original',
   showSwitch: true,
   codex: {
@@ -71,7 +71,7 @@ export function normalizePrefs(raw) {
   const d = DEFAULT_PREFS
   const originalWidth = clampNumber(original.contentWidth, 0, 1200, d.original.contentWidth, 0)
   return {
-    version: 1,
+    version: 2,
     defaultMode: pickEnum(source.defaultMode, ['original', 'codex'], d.defaultMode),
     showSwitch: pickBool(source.showSwitch, d.showSwitch),
     codex: {
@@ -105,7 +105,14 @@ export function loadPrefs(storage) {
     if (!storage || typeof storage.getItem !== 'function') return normalizePrefs(null)
     const text = storage.getItem(PREFS_STORAGE_KEY)
     if (!text) return normalizePrefs(null)
-    return normalizePrefs(JSON.parse(text))
+    const raw = JSON.parse(text)
+    // 0.1.2 及更早版本默认显示刻度线。0.1.3 统一迁移为悬停显示，避免旧浏览器偏好继续遮挡正文。
+    if (raw && typeof raw === 'object' && raw.version < 2) {
+      raw.version = 2
+      raw.codex = { ...(raw.codex && typeof raw.codex === 'object' ? raw.codex : {}), showRail: false }
+      try { storage.setItem(PREFS_STORAGE_KEY, JSON.stringify(raw)) } catch { /* 忽略迁移写入失败 */ }
+    }
+    return normalizePrefs(raw)
   } catch {
     return normalizePrefs(null)
   }

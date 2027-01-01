@@ -330,3 +330,14 @@ test('路径解析与文件地址编码', () => {
   )
   assert.equal(sessionFileAddress('s', 'a b/c#d?.ts'), 'dsh-resource://file/session/s/a%20b/c%23d%3F.ts')
 })
+
+test('loadPrefs 将旧版刻度线偏好迁移为默认隐藏', () => {
+  const map = new Map([[PREFS_STORAGE_KEY, JSON.stringify({ version: 1, codex: { showRail: true } })]])
+  const storage = {
+    getItem: (key) => map.get(key) ?? null,
+    setItem: (key, value) => map.set(key, value),
+  }
+  const prefs = loadPrefs(storage)
+  assert.equal(prefs.codex.showRail, false)
+  assert.equal(JSON.parse(map.get(PREFS_STORAGE_KEY)).version, 2)
+})
