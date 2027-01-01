@@ -1,0 +1,64 @@
+# 兼容性验证记录
+
+## 声明范围
+
+```json
+"engines": { "dsh": ">=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0", "node": ">=24" }
+```
+
+- 向下覆盖 `0.3.0-rc.1` 至所有 `0.3.x`（含预发布）；
+- 向上覆盖 `0.4.0-rc.1`、`0.4.1-alpha.1` 及后续所有 `0.4.x`（含预发布与正式版）；
+- 不覆盖 `0.4.0-alpha.*` / `0.4.0-beta.*`（早于 `0.4.0-rc.1`）与 `0.5.0+`。
+
+宿主用 `semver.satisfies(runtimeVersion, engines.dsh, { includePrerelease: true })` 校验（见 `@deepseek-ai/dsh-app-boot` 的 `evaluatePluginCompatibility`）。
+单元测试 `test/package.test.mjs` 对下列版本做了断言：`0.3.0-rc.1`、`0.3.0-rc.4`、`0.3.0-rc.5`、`0.3.0`、`0.3.1`、`0.3.7`、`0.4.0-rc.1`、`0.4.0-rc.2`、`0.4.0`、`0.4.1-alpha.1`、`0.4.1`、`0.4.2`、`0.4.9` 通过；`0.2.9`、`0.4.0-alpha.1`、`0.5.0-alpha.1`、`0.5.0`、`1.0.0` 拒绝。
+
+## 逐版本实测矩阵
+
+验证方式：每个版本使用独立的 `DSH_HOME` 与全新的 Web profile，通过该版本自带的 `dsh plugin --profile web add <本插件目录>` 安装；
+启动该版本的 `dsh web`，用真实的 Edge（Chromium）无头浏览器完成端到端操作。
+会话由本地 mock Anthropic Messages 流式服务驱动（不访问外网、不消耗真实额度），覆盖真实的思考 / 工具调用 / 回答流式输出。
+
+| DSH 版本 | 安装照常通过 | 启动图含插件 | 原生 → Codex 切换 | Codex 视图渲染 | 步骤展开（工具/思考） | 切回原版 | 设置页 | 控制台错误 |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| `0.3.0-rc.1` | ✅ | ✅ | ✅ | ✅ 5 行 / 1 分组 / 1 回答 | ✅ 1 工具 + 2 思考 | ✅ | ✅ 21 项 / 4 卡片 | 无 |
+| `0.3.0-rc.4` | ✅ | ✅ | ✅ | ✅ 完整长会话（12 行 / 3 分组 / 2 回答） | ✅ 28 工具 + 24 思考 | ✅ | ✅ | 无 |
+| `0.3.0-rc.5` | ✅ | ✅ | ✅ | ✅ 5 行 / 1 分组 / 1 回答 | ✅ 1 工具 + 2 思考 | ✅ | ✅ 21 项 / 4 卡片 | 无 |
+| `0.4.0-rc.1` | ✅ | ✅ | ✅ | ✅ 5 行 / 1 分组 / 1 回答 | ✅ 1 工具 + 2 思考 | ✅ | ✅ 21 项 / 4 卡片 | 无 |
+| `0.4.0-rc.2` | ✅ | ✅ | ✅ | ✅ 5 行 / 1 分组 / 1 回答 | ✅ 1 工具 + 2 思考 | ✅ | ✅ 21 项 / 4 卡片 | 无 |
+| `0.4.1-alpha.1` | ✅ | ✅ | ✅ | ✅ 5 行 / 1 分组 / 1 回答 | ✅ 1 工具 + 2 思考 | ✅ | ✅ 21 项 / 4 卡片 | 无 |
+
+（`0.4.1-alpha.1` 宿主自身启动时 stderr 有 2 条与插件无关的 warning：`approval` / `permission` 缺少 `systemPrompt` 而 pending，不影响本插件。）
+
+### `0.3.0-rc.4` 额外交互验证（当前日常宿主版本）
+
+- **标题栏快捷切换**：点击「Codex / 原版」按钮即可切换，会话视图选择会写入宿主自己的 `dsh.conversation.<sessionId>`（`view: "codex"` / `"chat"`），刷新后保持。
+- **流式输出实时验证**：mock 服务以 ~85ms/块的速度流式返回，期间采样确认：
+  - 起始阶段步骤行依次显示「正在思考…」→「准备运行命令」→「正在运行命令 · 详情」；
+  - 回答阶段步骤行闭合为「已运行 1 条命令」，正文逐段增长，流式光标与「正在深度求索… 用时 N秒」正常；
+  - 自动跟随保持在底部（距离 0）；结算后「正在深度求索…」消失、全文完整渲染。
+- **展开分组**：步骤正文渲染 28 个工具行与 24 个思考行；工具输出与思考全文可展开；「用时」行可整轮折叠 / 恢复分组。
+- **滚到顶部**：出现圆形「回到底部」按钮，点击后平滑回到底部并隐藏。
+- **设置页交互**：新会话默认样式、默认展开、步骤摘要文案、字号滑杆、原版行距密度、原版用户气泡均即时写入 `localStorage` 并立即更新 `:root` 变量与 `html[data-dsx-*]` 属性；「恢复默认」可一键还原。
+- **默认 Codex**：`defaultMode: "codex"` 时，没有已保存视图选择的会话打开后自动切到 Codex（并写入会话视图选择）；再次打开不会重复干预。
+- **原版样式调整**：设置原版字号 115% / 宽度 880 / 紧凑 / 浅蓝气泡 / 弱化过程区后，原生对话视图的 `--dsh-chat-content-width` 生效为 `880px`、列最大宽度 `880px`、气泡圆角 `18px` 且背景变化、内容列行距收紧；默认设置下不写入任何属性。
+- **作用域不泄漏**：原版调整全部开启且当前会话处于 Codex 视图时，`[data-conversation-content]` 的 `--dsh-content-font-size` 仍为 `14px`、`--dsh-chat-content-width` 仍为原生 `742.4px`，Codex 正文按自身 15px / 780px 渲染，未受原版调整影响。
+- **单元测试**：`npm test` 共 26 项全部通过（纯逻辑、偏好存储、清单/引擎范围、`client.js` 工厂与 `apply()` 注册、样式类名覆盖、敏感信息扫描）。
+
+### 版本间接口核对
+
+对 `0.3.0-rc.1`、`0.3.0-rc.4`、`0.4.0-rc.1`、`0.4.1-alpha.1` 的以下客户端包源码核对，所用接口一致：
+
+- `@deepseek-ai/dsh-client-ui-slots`：`ctx.slots.inject / register`
+- `@deepseek-ai/dsh-client-ui-conversation`：`conversation.view`（list/session）、`conversation.session.header.utilities`、`views.grouped('chat')`
+- `@deepseek-ai/dsh-client-ui-chat`：`useChat` 标准钩子（`order` / `nodes.source` / `timeline`）、`ProcessGroupData.summary.counts`
+- `@deepseek-ai/dsh-client-ui-primitives`：`MarkdownText`（`text` / `streaming` / `labels` / `fileMentions`）、`MarkdownDelegateProvider`
+- `@deepseek-ai/dsh-client-ui-settings`：`settings.section`
+- 渲染器：列表项锚点仍带 `data-plugin` 与 `data-slot-item`；`conversation.view` 的选中标签仍渲染在 `[data-conversation-tabs]` 内
+- `@deepseek-ai/dsh-client-modules`：`window.__ModuleLoader__.load({ id, factory(require) })` 及 `dsh.client` 清单字段（`platform: "web"`、`immediately: true`、`inject`）
+
+### 未单独实测的版本
+
+- `0.3.0-rc.2`、`0.3.0-rc.3`、`0.3.0` 及后续 `0.3.x` 补丁版本：处于声明范围内，未逐一安装实测；接口与 `0.3.0-rc.1` / `0.3.0-rc.4` / `0.3.0-rc.5` 相同。
+- `0.4.0` 正式版、`0.4.1` 及后续 `0.4.x` 正式版：处于声明范围内，未逐一安装实测；接口与 `0.4.0-rc.1` / `0.4.0-rc.2` / `0.4.1-alpha.1` 相同。
+- DSHM（平板端）真机未实测；本插件只依赖网页端公开插槽与标准钩子，DSHM 使用同一套 Web 客户端体系。如遇问题请附 DSH 版本、DSHM 版本与报错信息反馈。

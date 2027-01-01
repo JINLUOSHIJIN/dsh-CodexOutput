@@ -1,0 +1,76 @@
+{
+  "name": "dsh-codex-output",
+  "version": "0.1.0",
+  "description": "Switchable output styles for DeepSeek Harness conversations: the native DSH/DSHM process view and a Codex-style prose-first streaming view, each with its own display options.",
+  "license": "MIT",
+  "author": "JINLUOSHIJIN (https://github.com/JINLUOSHIJIN)",
+  "homepage": "https://github.com/JINLUOSHIJIN/dsh-CodexOutput#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/JINLUOSHIJIN/dsh-CodexOutput.git"
+  },
+  "bugs": {
+    "url": "https://github.com/JINLUOSHIJIN/dsh-CodexOutput/issues"
+  },
+  "keywords": [
+    "dsh",
+    "dsh-plugin",
+    "deepseek-harness",
+    "dshm",
+    "codex",
+    "output-style",
+    "streaming",
+    "conversation-view"
+  ],
+  "type": "module",
+  "main": "./index.js",
+  "exports": {
+    ".": "./index.js",
+    "./client": "./client.js",
+    "./icon": "./icon.svg",
+    "./locale/*.json": "./locale/*.json",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "index.js",
+    "client.js",
+    "cordis.patch.yml",
+    "icon.svg",
+    "assets",
+    "locale/*.json",
+    "docs",
+    "README.md",
+    "README.zh.md",
+    "CHANGELOG.md",
+    "LICENSE"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    },
+    "client": {
+      "platform": "web",
+      "immediately": true,
+      "inject": [
+        "@deepseek-ai/dsh-client-ui-slots",
+        "@deepseek-ai/dsh-client-locale",
+        "@deepseek-ai/dsh-client-ui-conversation",
+        "@deepseek-ai/dsh-client-ui-chat"
+      ]
+    }
+  },
+  "engines": {
+    "dsh": ">=0.3.0-rc.1 <0.4.0-0 || >=0.4.0-rc.1 <0.5.0-0",
+    "node": ">=24"
+  },
+  "scripts": {
+    "build": "node scripts/build-client.mjs",
+    "test": "node --test test/*.test.mjs",
+    "check": "node --check index.js && node --check client.js && npm test",
+    "pack:release": "node scripts/pack-release.mjs"
+  },
+  "devDependencies": {
+    "esbuild": "^0.25.0",
+    "semver": "^7.7.0"
+  }
+}

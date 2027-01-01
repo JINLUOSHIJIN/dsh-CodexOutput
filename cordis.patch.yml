@@ -1,0 +1,4 @@
+# dsh-codex-output bundle：把插件行插入 profile 组合。
+- insert:
+    - id: codex-output
+      name: dsh-codex-output
